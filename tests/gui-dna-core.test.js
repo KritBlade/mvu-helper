@@ -29,6 +29,12 @@ describe('iconButton', () => {
         expect(iconButton({ icon: 'fa-pen', title: 'T' })).not.toContain('aria-pressed');
     });
 
+    it('draws its icon in the success ink with status success, and takes no other status', () => {
+        expect(iconButton({ icon: 'fa-lock-open', title: 'Lock', isPressed: false, status: 'success' }))
+            .toBe('<button type="button" class="mvuh-btn mvuh-btn-icon is-success" data-i18n-title="Lock" title="Lock" aria-pressed="false"><i class="fa-solid fa-lock-open"></i></button>');
+        expect(iconButton({ icon: 'fa-lock', title: 'Lock', status: 'warning' })).toContain('class="mvuh-btn mvuh-btn-icon"');
+    });
+
     it('marks danger, sets disabled, and writes data attributes escaped', () => {
         const html = iconButton({ icon: 'fa-trash', title: 'Delete entry', isDanger: true, isDisabled: true, data: { 'roster-action': 'delete', key: HOSTILE, uid: 7, skipped: null } });
         expect(html).toContain('class="mvuh-btn mvuh-btn-icon mvuh-btn-danger"');

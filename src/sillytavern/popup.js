@@ -12,8 +12,8 @@
 // this file alone.
 //
 // THE LOOK. Every dialog carries .mvuh-popup.mvuh-ui, so it is drawn from the GUI-DNA (settings-panel.css):
-// the palette, DNA buttons (the action primary, or red with `isDanger`, which only a safety question sets; Cancel
-// secondary), and DNA fields in a form. The settings panel's own dialog adds .is-panel, and a form that holds long
+// the palette, DNA buttons (the one Enter presses primary: the action, or Cancel in a danger or destructive dialog;
+// the action red with `isDanger`, which only a safety question sets), and DNA fields in a form. The settings panel's own dialog adds .is-panel, and a form that holds long
 // text adds .is-wide.
 //
 // TEXT IS LINES (popup-core.js): a fixed sentence is keyed with its English source, a value is shown as written,
@@ -74,7 +74,8 @@ function dialogTextBlock(lines) {
 // Open one dialog in the GUI-DNA frame, its keyed words (body and buttons) translated before it shows. Its content
 // scrolls once it is taller than the window: SillyTavern's popup clips it otherwise (.popup-content overflow: hidden),
 // and a field below the cut cannot be reached. A danger or destructive dialog opens on Cancel: SillyTavern focuses
-// the button of the default answer, and Enter presses the focused button.
+// the button of the default answer, which Enter presses, and marks it .menu_button_default, which settings-panel.css
+// draws primary.
 // Resolves to ST's answer. Throws only if ST's Popup cannot be built; each caller below turns that into NO.
 async function showDialog(content, type, { okButton, cancelButton, inputValue = '', isDanger = false, isDestructive = false, isPanel = false, isWide = false, popupOptions = {} } = {}) {
     const ctx = getContext();
@@ -98,12 +99,12 @@ async function showDialog(content, type, { okButton, cancelButton, inputValue = 
  * @param {string}  options.okButton       The action, as a verb: "Delete", "Install", "Switch".
  * @param {string}  [options.cancelButton]
  * @param {boolean} [options.isDanger]     A safety question only: yes lets something reach the user's SillyTavern
- *                                         beyond the game (the pack install warning). Its button and icon are drawn
- *                                         red, and the dialog opens on Cancel, so Enter cancels.
+ *                                         beyond the game (the pack install warning). Its action and icon are drawn
+ *                                         red, and the dialog opens on Cancel, drawn primary, so Enter cancels.
  * @param {boolean} [options.isDestructive] Yes deletes, removes, replaces or resets something: the dialog opens on
- *                                         Cancel, so Enter cancels, and its action stays primary. Red is for a safety
- *                                         question alone: on every destructive question it would scare users and teach
- *                                         them to click through the one that matters.
+ *                                         Cancel, drawn primary, so Enter cancels, and its action is secondary. Red is
+ *                                         for a safety question alone: on every destructive question it would scare
+ *                                         users and teach them to click through the one that matters.
  */
 export async function confirmPopup(lines, { okButton, cancelButton = 'Cancel', isDanger = false, isDestructive = false } = {}) {
     try {

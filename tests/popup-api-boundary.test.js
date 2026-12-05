@@ -4,9 +4,10 @@
  * Only src/sillytavern/ touches SillyTavern's popup API (`Popup`, `callGenericPopup`, `POPUP_TYPE`,
  * `POPUP_RESULT`). Everything else opens a dialog through sillytavern/popup.js — confirmPopup,
  * noticePopup, inputPopup, formPopup, openPanelPopup — so how every dialog behaves, looks and fails can
- * be changed in that one file. Four behaviours are held here too: every dialog scrolls once it is taller
+ * be changed in that one file. Five behaviours are held here too: every dialog scrolls once it is taller
  * than the window, a form that holds long text opens wide, a danger or destructive dialog opens on Cancel (every
- * destructive question marked so, and nothing else), and only a safety question is a danger dialog.
+ * destructive question marked so, and nothing else), the button Enter presses is drawn primary, and only a safety
+ * question is a danger dialog.
  *
  * Code only: a mention in a comment or a string is not a use.
  */
@@ -75,6 +76,21 @@ describe('a danger or destructive dialog opens on Cancel', () => {
     it('MUTATION TARGET — confirmPopup takes isDestructive, off unless set, and hands it to showDialog', () => {
         expect(popupSource()).toContain("export async function confirmPopup(lines, { okButton, cancelButton = 'Cancel', isDanger = false, isDestructive = false } = {}) {");
         expect(codeOnly(popupSource())).toContain('return await showDialog(dialogTextBlock(lines), getContext().POPUP_TYPE.CONFIRM, { okButton, cancelButton, isDanger, isDestructive });');
+    });
+});
+
+describe('the button Enter presses is drawn primary', () => {
+    // SillyTavern marks the button of a popup's default answer .menu_button_default: the action, or Cancel in a danger
+    // or destructive dialog. The stylesheet draws that one primary, so the button that looks chosen is the one Enter
+    // presses; a danger dialog's action stays red.
+    const stylesheet = () => readFileSync(path.join(SRC, 'features', 'settings-panel', 'settings-panel.css'), 'utf8').replace(/\r/g, '');
+    const rule = (css, selector) => css.slice(css.indexOf(`${selector} {`)).split('}')[0];
+
+    it('MUTATION TARGET — settings-panel.css draws .menu_button_default primary, never the action alone, and a danger dialog\'s action red', () => {
+        const css = stylesheet();
+        expect(rule(css, 'dialog.popup.mvuh-popup:not(.is-panel) .popup-controls .menu_button_default')).toContain('background-color: var(--mvuh-accent-fill);');
+        expect(css).not.toContain('dialog.popup.mvuh-popup:not(.is-panel) .popup-controls .popup-button-ok');
+        expect(rule(css, 'dialog.popup.mvuh-popup.is-danger .popup-controls .popup-button-ok')).toContain('color: var(--mvuh-danger-ink);');
     });
 });
 

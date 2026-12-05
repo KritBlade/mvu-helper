@@ -35,7 +35,7 @@
 </head>
 <body>
 <h1>GUI-DNA specimen</h1>
-<p class="specimen-note">Night Slate palette (dark, the default); the switch at the rail's foot swaps every frame to Soft Silver (light). Left: desktop width. Right: the same markup in a 390px box — the phone layout. First the rail, then the top bar.</p>
+<p class="specimen-note">Night Slate palette (dark, the default); the theme switch at the rail's foot swaps every frame to Soft Silver (light), and the view switch above it to the Standard view, where the advanced row leaves. Left: desktop width. Right: the same markup in a 390px box — the phone layout. First the rail, then the top bar.</p>
 
 <div class="specimen-frames">
     <div class="specimen-frame specimen-desktop"><div class="specimen-label">Desktop · full width</div><div id="specimen_desktop" class="specimen-rail-box">
@@ -54,9 +54,13 @@
             <button type="button" class="mvuh-nav-item"><i class="fa-solid fa-calendar-days"></i><span>Event Packs</span></button>
             <button type="button" class="mvuh-nav-item"><i class="fa-solid fa-cubes"></i><span>GameLogic Packs</span></button>
             <div class="mvuh-nav-footer">
-                <div class="mvuh-theme-switch" role="group" title="Theme">
-                    <button type="button" class="mvuh-theme-option is-active" data-mvuh-theme-option="dark" aria-pressed="true"><i class="fa-solid fa-moon"></i><span>Dark</span></button>
-                    <button type="button" class="mvuh-theme-option" data-mvuh-theme-option="light" aria-pressed="false"><i class="fa-solid fa-sun"></i><span>Light</span></button>
+                <div class="mvuh-nav-switch" role="group" title="View">
+                    <button type="button" class="mvuh-nav-option" data-mvuh-view-option="standard" aria-pressed="false"><span>Standard</span></button>
+                    <button type="button" class="mvuh-nav-option is-active" data-mvuh-view-option="advanced" aria-pressed="true"><span>Advanced</span></button>
+                </div>
+                <div class="mvuh-nav-switch" role="group" title="Theme">
+                    <button type="button" class="mvuh-nav-option is-active" data-mvuh-theme-option="dark" aria-pressed="true"><i class="fa-solid fa-moon"></i><span>Dark</span></button>
+                    <button type="button" class="mvuh-nav-option" data-mvuh-theme-option="light" aria-pressed="false"><i class="fa-solid fa-sun"></i><span>Light</span></button>
                 </div>
             </div>
         </div>
@@ -189,6 +193,7 @@
                             <button type="button" class="mvuh-btn mvuh-btn-danger"><i class="fa-solid fa-trash"></i>Remove</button>
                             <button type="button" class="mvuh-btn mvuh-btn-icon" title="Edit" aria-label="Edit"><i class="fa-solid fa-pen"></i></button>
                             <button type="button" class="mvuh-btn mvuh-btn-icon is-on" title="Story updates on" aria-label="Story updates on" aria-pressed="true"><i class="fa-solid fa-shirt"></i></button>
+                            <button type="button" class="mvuh-btn mvuh-btn-icon is-success" title="Lock" aria-label="Lock" aria-pressed="false"><i class="fa-solid fa-lock-open"></i></button>
                             <button type="button" class="mvuh-btn mvuh-btn-icon mvuh-btn-danger" title="Delete" aria-label="Delete"><i class="fa-solid fa-trash"></i></button>
                             <button type="button" class="mvuh-btn" disabled>Disabled</button>
                         </div>
@@ -341,9 +346,13 @@
             <div class="mvuh-nav-group">Export</div>
             <button type="button" class="mvuh-nav-item"><i class="fa-solid fa-file-export"></i><span>Export HTML</span></button>
             <div class="mvuh-nav-footer">
-                <div class="mvuh-theme-switch" role="group" title="Theme">
-                    <button type="button" class="mvuh-theme-option is-active" data-mvuh-theme-option="dark" aria-pressed="true"><i class="fa-solid fa-moon"></i><span>Dark</span></button>
-                    <button type="button" class="mvuh-theme-option" data-mvuh-theme-option="light" aria-pressed="false"><i class="fa-solid fa-sun"></i><span>Light</span></button>
+                <div class="mvuh-nav-switch" role="group" title="View">
+                    <button type="button" class="mvuh-nav-option" data-mvuh-view-option="standard" aria-pressed="false"><span>Standard</span></button>
+                    <button type="button" class="mvuh-nav-option is-active" data-mvuh-view-option="advanced" aria-pressed="true"><span>Advanced</span></button>
+                </div>
+                <div class="mvuh-nav-switch" role="group" title="Theme">
+                    <button type="button" class="mvuh-nav-option is-active" data-mvuh-theme-option="dark" aria-pressed="true"><i class="fa-solid fa-moon"></i><span>Dark</span></button>
+                    <button type="button" class="mvuh-nav-option" data-mvuh-theme-option="light" aria-pressed="false"><i class="fa-solid fa-sun"></i><span>Light</span></button>
                 </div>
             </div>
         </div>
@@ -410,8 +419,8 @@
                 </div>
             </div>
             <div class="mvuh-dialog-buttons">
-                <button type="button" class="mvuh-btn mvuh-btn-danger"><i class="fa-solid fa-trash"></i>Delete</button>
-                <button type="button" class="mvuh-btn">Cancel</button>
+                <button type="button" class="mvuh-btn"><i class="fa-solid fa-trash"></i>Delete</button>
+                <button type="button" class="mvuh-btn mvuh-btn-primary">Cancel</button>
             </div>
         </dialog>
     </div>
@@ -462,22 +471,23 @@
         divider.parentElement.style.setProperty('--mvuh-split-start', `${start + (event.key === 'ArrowRight' ? 16 : -16)}px`);
         event.preventDefault();
     });
-    // The panel's shared behaviours, mirrored so the specimen can be clicked: the theme switch, sub-tabs, (?) detail,
-    // collapse, slider.
+    // The panel's shared behaviours, mirrored so the specimen can be clicked: the view and theme switches, sub-tabs,
+    // (?) detail, collapse, slider. A nav switch writes its choice on <html> and marks it in every frame.
+    function chooseNavOption(name, choice) {
+        document.documentElement.setAttribute(`data-mvuh-${name}`, choice);
+        for (const option of document.querySelectorAll(`[data-mvuh-${name}-option]`)) {
+            const isChosen = option.getAttribute(`data-mvuh-${name}-option`) === choice;
+            option.classList.toggle('is-active', isChosen);
+            option.setAttribute('aria-pressed', String(isChosen));
+        }
+    }
     document.addEventListener('click', (event) => {
         const subtab = event.target.closest('[data-mvuh-subtab]');
         if (subtab) { showSubtab(subtab); return; }
         const themeOption = event.target.closest('[data-mvuh-theme-option]');
-        if (themeOption) {
-            const theme = themeOption.dataset.mvuhThemeOption;
-            document.documentElement.dataset.mvuhTheme = theme;
-            for (const option of document.querySelectorAll('[data-mvuh-theme-option]')) {
-                const isChosen = option.dataset.mvuhThemeOption === theme;
-                option.classList.toggle('is-active', isChosen);
-                option.setAttribute('aria-pressed', String(isChosen));
-            }
-            return;
-        }
+        if (themeOption) { chooseNavOption('theme', themeOption.dataset.mvuhThemeOption); return; }
+        const viewOption = event.target.closest('[data-mvuh-view-option]');
+        if (viewOption) { chooseNavOption('view', viewOption.dataset.mvuhViewOption); return; }
         const help = event.target.closest('.mvuh-help-toggle');
         if (help) { const field = help.closest('.mvuh-field'); help.setAttribute('aria-expanded', String(field.classList.toggle('is-help-open'))); return; }
         const collapse = event.target.closest('.mvuh-collapse');

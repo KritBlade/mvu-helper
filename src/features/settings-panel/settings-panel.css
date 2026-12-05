@@ -105,8 +105,10 @@ dialog.popup.mvuh-popup .popup-input:hover {
     border-color: var(--mvuh-border-strong);
 }
 
-/* The buttons on a bar of their own, right-aligned: each a DNA secondary button, the action the primary one — red
-   in a danger dialog, a safety question (.is-danger). The panel's Close stays secondary: it performs nothing. */
+/* The buttons on a bar of their own, right-aligned: each a DNA secondary button, and the one Enter presses the primary
+   one, which SillyTavern marks .menu_button_default: the action, or Cancel in a dialog that opens on it, a danger or
+   destructive one (sillytavern/popup.js). A danger dialog's action, a safety question's (.is-danger), is red. The
+   panel's Close stays secondary: it performs nothing. */
 dialog.popup.mvuh-popup .popup-controls {
     align-self: stretch;
     justify-content: flex-end;
@@ -139,7 +141,7 @@ dialog.popup.mvuh-popup .popup-controls .menu_button:hover {
     filter: none;
 }
 
-dialog.popup.mvuh-popup:not(.is-panel) .popup-controls .popup-button-ok {
+dialog.popup.mvuh-popup:not(.is-panel) .popup-controls .menu_button_default {
     border-color: var(--mvuh-accent-fill);
     background-color: var(--mvuh-accent-fill);
     background-image: var(--mvuh-accent-gradient);
@@ -148,7 +150,7 @@ dialog.popup.mvuh-popup:not(.is-panel) .popup-controls .popup-button-ok {
     font-weight: 600;
 }
 
-dialog.popup.mvuh-popup:not(.is-panel) .popup-controls .popup-button-ok:hover {
+dialog.popup.mvuh-popup:not(.is-panel) .popup-controls .menu_button_default:hover {
     border-color: var(--mvuh-accent-fill-hover);
     background-color: var(--mvuh-accent-fill-hover);
     background-image: var(--mvuh-accent-gradient-hover);

@@ -229,6 +229,7 @@ const PAIRS = [
     { ink: 'accent-ink', minimum: TEXT, on: ['page header', 'chip in the page header', 'card', 'card header band', 'row or tile', 'button on a card', 'field', 'dialog'] },
     { ink: 'accent-ink', minimum: GRAPHIC, on: EVERY_PANEL_SURFACE, use: 'the focus ring' },
     { ink: 'accent-ink', minimum: GRAPHIC, on: ['page header'], use: "the shown sub-tab's underline" },
+    { ink: 'success-ink', minimum: GRAPHIC, on: ['button on a card'], use: 'a success icon' },
     { ink: 'accent', minimum: GRAPHIC, on: ['card', 'row or tile'], use: 'a switch on' },
     { ink: 'control-off', minimum: GRAPHIC, on: ['card', 'row or tile'], use: 'a switch off, a slider track, an unchecked box' },
     { ink: 'danger-ink', minimum: TEXT, on: ['danger zone', 'danger notice'] },

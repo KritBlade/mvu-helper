@@ -42,9 +42,9 @@ MvuStatMenuBuilder's adoption is in `landing-app/src/shared/gui-dna/`: the gener
 and one Vue component per gene with parts. Its stylesheet entry, `landing-app/src/app.css`, loads the Noto faces the
 DNA falls back to, imports the rest, and adds the page shell and the layout editor's flush main pane (§4).
 
-`tools/gui-dna-specimen.html` renders every gene from the real stylesheets at both widths, in both nav placements and
-in both themes (its theme switch swaps them), outside SillyTavern. `tools/palette-contrast.mjs` prints each colour's
-lowest contrast on each surface it sits on (§3, Contrast). Tests check the rules against the source:
+`tools/gui-dna-specimen.html` renders every gene from the real stylesheets at both widths, in both nav placements, in
+both themes and in both views (its nav switches swap them), outside SillyTavern. `tools/palette-contrast.mjs` prints
+each colour's lowest contrast on each surface it sits on (§3, Contrast). Tests check the rules against the source:
 `tests/gui-dna-guards.test.js` (translation keys, one-line hints, no inline style, classes a selector looks for still
 emitted, colours only in the palette, every role in both themes, only the extension's own classes, painted elements
 unkeyed), `tests/palette-contrast.test.js` (every colour at its floor where it reads worst, and what that measure takes
@@ -68,8 +68,9 @@ Custom properties on the root class. The roles are shared; each adopter's palett
 (mvu-helper's: `palette.css`).
 
 **Themes.** A palette may offer a dark and a light theme. The default theme's values sit on the root class, the other's
-under `html[data-mvuh-theme="<its name>"] .mvuh-ui`. The theme switch (§5) writes that attribute on `<html>`, so one
-write reaches the panel and every dialog; the saved choice is written at startup, before the first dialog opens. Each
+under `html[data-mvuh-theme="<its name>"] .mvuh-ui`. The theme switch (§5, Nav switch) writes that attribute on
+`<html>`, so one write reaches the panel and every dialog; the saved choice is written at startup, before the first
+dialog opens. Each
 theme block names every role and sets `color-scheme`, so a select's list and the scrollbars follow it. G5 fails when
 one block names a role the other leaves out, which would show the default's colour in the other theme, or no colour at
 all in the default. mvu-helper's default is dark, its light values sit under `html[data-mvuh-theme="light"] .mvuh-ui`,
@@ -91,11 +92,11 @@ and the choice is the global setting `panelTheme`.
 | `--mvuh-text-muted` | hints, descriptions, eyebrow |
 | `--mvuh-text-faint` | placeholders, disabled, the (?) icon |
 | `--mvuh-nav` | nav rail, top bar and phone strip |
-| `--mvuh-nav-text` | nav items and brand, a hovered theme option |
-| `--mvuh-nav-text-muted` | nav group labels (the top bar's dividers), the theme options not chosen, the strip's scrollbar |
+| `--mvuh-nav-text` | nav items and brand, a hovered nav switch option |
+| `--mvuh-nav-text-muted` | nav group labels (the top bar's dividers), a nav switch's options not chosen, the strip's scrollbar |
 | `--mvuh-nav-accent` | the brand icon, the focus ring on the nav |
-| `--mvuh-nav-hover` | hovered nav item, the theme switch's track |
-| `--mvuh-nav-active`, `--mvuh-nav-active-text`, `--mvuh-nav-active-glow` | the active nav item's and the chosen theme option's fill, their text and icon, their glow |
+| `--mvuh-nav-hover` | hovered nav item, a nav switch's track |
+| `--mvuh-nav-active`, `--mvuh-nav-active-text`, `--mvuh-nav-active-glow` | the active nav item's and a nav switch's chosen option's fill, their text and icon, their glow |
 | `--mvuh-nav-edge` | the line between the nav and the main pane: beside the rail, under the top bar and the phone strip |
 | `--mvuh-accent` | graphics: switch on, slider, checked box, primary action card border, a dragged split divider |
 | `--mvuh-accent-fill`, `--mvuh-accent-fill-hover` | fills under on-accent text (primary button, badge); the slider thumb's outer edge |
@@ -104,7 +105,7 @@ and the choice is the global setting `panelTheme`.
 | `--mvuh-accent-soft` | detail panel, icon toggle on, quiet button hover |
 | `--mvuh-control-off`, `--mvuh-switch-knob` | a control's off or unfilled part: the switch track while off, the slider's track, an unchecked box's edge; the switch's knob |
 | `--mvuh-check-empty` | an unchecked box's fill: in a dark theme a step lighter than the card, so the box never reads as a hole |
-| `--mvuh-success`, `-soft`, `-ink` | installed, enabled, valid |
+| `--mvuh-success`, `-soft`, `-ink` | installed, enabled, valid; a success icon's glyph (§5) |
 | `--mvuh-warning`, `-soft`, `-ink` | needs attention: a copy missing, nothing open to act on, drift |
 | `--mvuh-danger`, `-soft`, `-border`, `-ink` | destructive, missing, failed, invalid |
 | `--mvuh-neutral`, `-soft`, `-ink` | disabled, off |
@@ -182,7 +183,7 @@ cards.
 **Radius**: control 8, card 12, pill 999, badge 50%.
 **Elevation**: a card and a record card have a border, the rim and a lift (`--mvuh-surface-rim`,
 `--mvuh-surface-shadow`); an action tile, a row, a chip and the page icon tile a lit top edge
-(`--mvuh-surface-raised-shadow`); a dialog a shadow; and the active nav item, the chosen theme option and the primary
+(`--mvuh-surface-raised-shadow`); a dialog a shadow; and the active nav item, a nav switch's chosen option and the primary
 button glow.
 **Motion**: 150ms ease-out on hover, switch knob, collapse; none under `prefers-reduced-motion`.
 **Size**: control 36px tall (phone 40); phone touch targets at least 40px; switch 40×22; nav item 40; icon tile 36;
@@ -201,7 +202,7 @@ it.
 
 ```
 .mvuh-ui.mvuh-shell                       the panel root, a container; + .is-topbar for the top bar
-├── nav.mvuh-nav                          brand · group labels · tab buttons · footer (the theme switch)
+├── nav.mvuh-nav                          brand · group labels · tab buttons · footer (the nav switches)
 └── main.mvuh-main
     └── .mvuh-page  (one per tab)
         ├── header.mvuh-page-header       icon tile · eyebrow · title · subtitle | chip · pills
@@ -215,11 +216,12 @@ it.
 whatever scrolls the panel. The adopter names that box `container: mvuh-scroller / size`, and the rail is drawn as tall
 as the box's visible height. The box takes its height from outside, never from its content: a dialog of fixed height,
 or a page's viewport. mvu-helper names its dialog's scroller (`settings-panel.css`). Without the name the rail still
-works, its gradient spanning only the items. The top bar, `.mvuh-shell.is-topbar`: the nav is one row above
+works, as tall as its items or the page beside it, whichever is taller, its gradient spanning only the items. The top bar, `.mvuh-shell.is-topbar`: the nav is one row above
 the main pane at every width, the brand first and each group label drawn as a thin divider; the shell fills its
 container's height and the main pane is its scroller, so the bar never scrolls away. The rail suits a panel of
 settings pages; the top bar suits an app whose pages need the whole width (MvuStatMenuBuilder's workbenches). On
-phone both are the same scrolling strip above the page.
+phone both are the same scrolling strip above the page, and the footer's nav switches take a row of their own under
+the items, side by side, pinned while the items scroll, so they show without a swipe.
 
 **Workbench page** `.mvuh-page.is-workbench`: a page that fills the main pane's height and never scrolls itself. Its
 header comes first, then optionally a compact card, then a split or a single pane that takes the rest; each pane
@@ -258,10 +260,14 @@ gap.
 **Nav item** `button.mvuh-nav-item`: icon + label; `.is-active` is the nav's active fill with its own text colour and
 glow (`--mvuh-nav-active*`). The rail and the top bar are a dark surface with their own text colours (`--mvuh-nav-*`).
 
-**Theme switch** `.mvuh-nav-footer > .mvuh-theme-switch`: a pill track, `role="group"` named by a translated `title`,
-holding one `button.mvuh-theme-option` per theme, icon + label, its theme in `data-mvuh-theme-option`. The chosen one
-carries `.is-active` and `aria-pressed="true"` and is drawn like the active nav item. The footer sits at the rail's
-foot (under the last item on a rail only as tall as its items) and at the end of the top bar and the phone strip.
+**Nav switch** `.mvuh-nav-footer > .mvuh-nav-switch`: a pill track, `role="group"` named by a translated `title`,
+holding one `button.mvuh-nav-option` per choice. The chosen one carries `.is-active` and `aria-pressed="true"` and is
+drawn like the active nav item. There are two, and an adopter offers either or both, the view switch over the theme
+switch: the theme switch, one option per theme, icon + label, its theme in `data-mvuh-theme-option`; and the view
+switch (Standard view, below), its options Standard and Advanced in words alone, since two words with icons overflow
+the rail, its view in `data-mvuh-view-option`. The footer sits at the rail's foot (under the last item on a rail only
+as tall as its items), its switches one under another; at the end of the top bar, side by side; and on phone on a row
+of its own under the strip (§4).
 
 **Page header** `.mvuh-page-header`: icon tile, eyebrow "<group> / <tab>", title, subtitle (one line); on the right,
 the scope chip and the tab's status pill. Static markup per page; the tab fills its pill. Phone: chip and pills wrap
@@ -278,7 +284,7 @@ ink; every other panel carries `hidden`. A tab names its panel (`aria-controls`)
 
 **Card** `section.mvuh-card`: its header sits on a tinted band. Header: badge, title, one-line description, a
 header-actions slot (icon buttons, one compact select, or a master switch), collapse chevron. `.is-collapsed` hides
-the body. Open by default; `.is-advanced` cards start collapsed. Phone: the description and header actions wrap under
+the body. Open by default; an advanced row starts collapsed. Phone: the description and header actions wrap under
 the title. A pane, `.is-pane`, is a card in a workbench: it fills its share and its body scrolls; it does not
 collapse.
 
@@ -348,6 +354,7 @@ text glyphs (✔ ✖ ✓ ✗ ✕ ⚠ ▶ ▼) as icons. An icon button that open
 | Danger | `.mvuh-btn.mvuh-btn-danger` | danger-soft fill, danger border and text, icon | destructive; always confirms |
 | Icon | `.mvuh-btn.mvuh-btn-icon` | 32px square (phone 40), a translated `title` as its name | row actions; `.mvuh-btn-danger` added for delete |
 | Icon toggle | `.mvuh-btn.mvuh-btn-icon` + `aria-pressed` | `.is-on` is the accent-soft fill with an accent-ink icon | a per-row on/off |
+| Success icon | `.mvuh-btn.mvuh-btn-icon.is-success` | the icon in the success ink | an icon whose glyph shows a state that is free or enabled: an icon toggle's open padlock while off |
 
 **Status pill** `.mvuh-pill` + `.is-success | .is-warning | .is-danger | .is-neutral | .is-accent`: a dot or icon in
 the status colour, the word in the status ink, on the status soft fill. Status is never a bare coloured dot, and never
@@ -396,8 +403,18 @@ value control takes the free width), then `.mvuh-tree-actions` (icon buttons and
 greys a row left out of a pick. A branch's children follow its row in `.mvuh-tree-branch`, indented along a guide
 line. Opening and closing is not saved.
 
-**Advanced row**: a `.mvuh-card.is-advanced` drawn as one row (chevron, title, muted description) until opened. It may
-sit inside a card's body (`.mvuh-span`), where it shares that card's scope chip.
+**Advanced row**: a `.mvuh-card.is-advanced` whose header is its collapse button (chevron, title, muted description),
+drawn as one row until opened; it starts collapsed. It may sit inside a card's body (`.mvuh-span`), where it shares
+that card's scope chip. Marked advanced, it leaves in the Standard view.
+
+**Standard view**: a panel with more settings than most users need marks the rest `.is-advanced` and offers the view
+switch. While Standard is chosen, the switch writes `data-mvuh-view="standard"` on `<html>`, and every element marked
+`.is-advanced` leaves the panel and its dialogs (`display: none !important`, so code that shows an element by its
+inline display cannot bring one back); the Advanced view, or an adopter with no view switch, shows everything. Any gene
+takes the mark: a nav item with its page, a sub-tab, a card, a field, a switch row, a list row, an action card, a
+button. Mark the largest piece that is wholly advanced: a card whose every field is advanced carries the mark itself,
+so the Standard view leaves no empty card. A setting the code sends the user to (a dialog's jump to a field) is never
+advanced.
 
 **Danger zone** `.mvuh-danger-zone`: a danger-soft card: trash icon, title, "Requires confirmation", danger buttons on
 the right. Like a list row it lays itself out by its own width: the text (`.mvuh-danger-text`) keeps at least 160px,
@@ -418,7 +435,8 @@ and styles it in its own stylesheet (mvu-helper: `settings-panel.css`); a standa
 `.mvuh-dialog-text`: the question first (bold), the things it touches one per line (values bold,
 `.mvuh-dialog-value`), then one line per answer, each naming its button. A line may take a status's ink:
 `.is-danger` for words that say a whole thing goes, `.is-success` for the way to a smaller step. Buttons on a bar of
-their own, right-aligned: the action as a verb, primary, or danger for a safety question (§7), then Cancel, secondary.
+their own, right-aligned: the action as a verb, then Cancel. The button Enter presses is primary and the other
+secondary: the action, or Cancel in a dialog that opens on Cancel (§7). A safety question's action is danger.
 A form is a stack of field genes. Fixed sentences are keyed; values stay outside them.
 
 ## 6. Copy genes
@@ -446,9 +464,11 @@ A form is a stack of field genes. Fixed sentences are keyed; values stay outside
   event, a template, a branch with children) confirms.
 - A dialog is danger only for a safety question: one whose yes lets code reach beyond the adopter's own work, such as
   a pack whose code can read or change SillyTavern's settings. A question whose yes deletes, removes, replaces or
-  resets something is destructive, its action primary: red on every destructive question scares people, and teaches
-  them to click through the one that matters. A danger or destructive dialog opens on Cancel, so Enter never says yes
-  to it; any other dialog opens on its action.
+  resets something is destructive, and one whose yes spends the user's money, such as many paid model requests, is
+  costly; neither is red: red on every such question scares people, and teaches them to click through the one that
+  matters. A danger, destructive or costly dialog opens on Cancel, so Enter never says yes to it, and draws Cancel as
+  its primary button, as the button that looks chosen is the one Enter presses; any other dialog opens on its action,
+  drawn primary.
 - A control that cannot act now for a reason of its own is `disabled` (the property) and says why in a pill or notice.
 - The card gate, for an extension in SillyTavern: a region that waits for something outside the panel (a card open or
   its chat started) declares it where it sits, `data-mvuh-needs="card"` or `"chat"`, on a card, a danger zone or one
@@ -458,10 +478,13 @@ A form is a stack of field genes. Fixed sentences are keyed; values stay outside
   build does not know always waits. A button a renderer builds outside a declared region declares its own, and a
   delegated handler that acts on the card selects only declared controls (`[data-mvuh-needs]`).
 - (?) opens the detail inline, and a list row's flag its words, which works on touch; never a hover tooltip alone.
-- Sub-tabs: a click on a tab, or an arrow key on the strip (Left and Right to the next tab, Home and End to its ends),
-  shows that tab's panel, hides the others, and moves `.is-active`, `aria-selected` and the tab stop with it. The gene
-  then fires `mvuh-subtab-change`, which bubbles, its tab in `event.detail.tab`, so a page can draw a panel as it
-  opens: a hidden panel has no size to measure. A page opens on its first tab.
+- Sub-tabs: a click on a tab, or an arrow key on the strip (Left and Right to the next tab, Home and End to its ends,
+  passing over a tab the view hides), shows that tab's panel, hides the others, and moves `.is-active`,
+  `aria-selected` and the tab stop with it. The gene then fires `mvuh-subtab-change`, which bubbles, its tab in
+  `event.detail.tab`, so a page can draw a panel as it opens: a hidden panel has no size to measure. A page opens on
+  its first tab.
+- A nav switch applies on click, and its choice is a global setting, written on `<html>` at startup before the first
+  dialog opens. When the Standard view hides the page or the sub-tab shown, the first one it leaves shows instead.
 - Cards and advanced rows collapse, a split's divider moves and sub-tabs switch; none of these is saved.
 - After any repaint, sliders re-sync, and in an adopter that translates the locale is re-applied.
 - A file picker's input is created for each pick and never joins the page: a dismissed picker fires a `cancel` that
