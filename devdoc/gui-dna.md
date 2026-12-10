@@ -44,7 +44,9 @@ DNA falls back to, imports the rest, and adds the page shell and the layout edit
 
 `tools/gui-dna-specimen.html` renders every gene from the real stylesheets at both widths, in both nav placements, in
 both themes and in both views (its nav switches swap them), outside SillyTavern. `tools/palette-contrast.mjs` prints
-each colour's lowest contrast on each surface it sits on (§3, Contrast). Tests check the rules against the source:
+each colour's lowest contrast on each surface it sits on (§3, Contrast), as `tools/palette-contrast-core.mjs` measures
+it; the measure imports nothing, because MvuStatMenuBuilder copies it to measure a status menu's text colours on the
+menu's cards. Tests check the rules against the source:
 `tests/gui-dna-guards.test.js` (translation keys, one-line hints, no inline style, classes a selector looks for still
 emitted, colours only in the palette, every role in both themes, only the extension's own classes, painted elements
 unkeyed), `tests/palette-contrast.test.js` (every colour at its floor where it reads worst, and what that measure takes
@@ -212,8 +214,9 @@ it.
         └── .mvuh-danger-zone             at most one, always last
 ```
 
-**Nav placement.** The rail, the default: the nav is a 200px column on the left, and the main pane scrolls with
-whatever scrolls the panel. The adopter names that box `container: mvuh-scroller / size`, and the rail is drawn as tall
+**Nav placement.** The rail, the default: the nav is a column on the left, 200px wide at a 15px font and 13.3em
+under a larger one, so the nav switch's words stay inside their pill; the main pane scrolls with whatever scrolls the
+panel. The adopter names that box `container: mvuh-scroller / size`, and the rail is drawn as tall
 as the box's visible height. The box takes its height from outside, never from its content: a dialog of fixed height,
 or a page's viewport. mvu-helper names its dialog's scroller (`settings-panel.css`). Without the name the rail still
 works, as tall as its items or the page beside it, whichever is taller, its gradient spanning only the items. The top bar, `.mvuh-shell.is-topbar`: the nav is one row above
@@ -412,9 +415,10 @@ switch. While Standard is chosen, the switch writes `data-mvuh-view="standard"` 
 `.is-advanced` leaves the panel and its dialogs (`display: none !important`, so code that shows an element by its
 inline display cannot bring one back); the Advanced view, or an adopter with no view switch, shows everything. Any gene
 takes the mark: a nav item with its page, a sub-tab, a card, a field, a switch row, a list row, an action card, a
-button. Mark the largest piece that is wholly advanced: a card whose every field is advanced carries the mark itself,
-so the Standard view leaves no empty card. A setting the code sends the user to (a dialog's jump to a field) is never
-advanced.
+button; `field` in `gui-dna-core.js` takes it as `isAdvanced`. Mark the largest piece that is wholly advanced: a card
+whose every field is advanced carries the mark itself, so the Standard view leaves no empty card. A setting the code
+sends the user to (a dialog's jump to a field) is never advanced, and a message that names an advanced setting says
+it is in the Advanced view.
 
 **Danger zone** `.mvuh-danger-zone`: a danger-soft card: trash icon, title, "Requires confirmation", danger buttons on
 the right. Like a list row it lays itself out by its own width: the text (`.mvuh-danger-text`) keeps at least 160px,

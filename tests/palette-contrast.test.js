@@ -1,6 +1,6 @@
 /**
  * MVU Helper — G12: the palette's contrast, measured where each colour reads worst (devdoc/gui-dna.md §3, Contrast).
- * The panel is glass: a see-through surface's colour is the canvas under it, then its own layers. tools/palette-contrast.mjs
+ * The panel is glass: a see-through surface's colour is the canvas under it, then its own layers. tools/palette-contrast-core.mjs
  * composites every surface over every canvas point it can sit on, at every stop of its gradients; text holds 4.5:1, a
  * control, an icon and the focus ring 3:1, in both themes. The surfaces the measure takes as solid (a dialog, a select's
  * list, the phone strip's base) are checked solid in the stylesheets, so the measure and the page cannot drift apart.
@@ -10,7 +10,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { paletteThemes, contrastRows, PALETTE_CSS } from '../tools/palette-contrast.mjs';
+import { paletteThemes, contrastRows, isColour, TEXT_FLOOR } from '../tools/palette-contrast-core.mjs';
+import { PALETTE_CSS } from '../tools/palette-contrast.mjs';
 
 const PANEL_FOLDER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'features', 'settings-panel');
 const read = (file) => readFileSync(path.join(PANEL_FOLDER, file), 'utf8').replace(/\r\n/g, '\n');
@@ -37,6 +38,20 @@ describe('G12 — palette contrast', () => {
         const theme = new Map(themes.dark).set('bg-gradient', 'radial-gradient(100% 100% at 50% 50%, rgb(181 197 213 / 100%) 0%, transparent 100%)');
         const muted = contrastRows(theme).find((row) => row.ink === 'text-muted' && row.surface === 'card');
         expect(muted.holds).toBe(false);
+    });
+
+    it('measures the pairs it is given: a colour of the caller\'s own, on the surfaces it names', () => {
+        const theme = new Map(themes.dark).set('measured', '#000000');
+        const rows = contrastRows(theme, [{ ink: 'measured', minimum: TEXT_FLOOR, on: ['card', 'row or tile'] }]);
+        expect(rows.map((row) => row.surface)).toEqual(['card', 'row or tile']);
+        expect(rows.every((row) => row.minimum === 4.5 && !row.holds)).toBe(true);   // black text on a dark card
+        expect(() => contrastRows(theme, [{ ink: 'absent', minimum: TEXT_FLOOR, on: ['card'] }])).toThrow(/no colour named absent/);
+        expect(() => contrastRows(theme, [{ ink: 'measured', minimum: TEXT_FLOOR, on: ['nowhere'] }])).toThrow(/no surface named nowhere/);
+    });
+
+    it('says which colours it reads: a hex, an rgb() in either syntax, transparent', () => {
+        expect(['#a335ee', '#fff', ' rgb(18 30 56 / 38%) ', 'rgba(1, 2, 3, 0.5)', 'transparent'].every(isColour)).toBe(true);
+        expect(['red', 'hsl(0 100% 50%)', 'var(--mvuh-text)', '#ggg', ''].some(isColour)).toBe(false);
     });
 
     it('what the measure takes as solid is solid in the stylesheets', () => {

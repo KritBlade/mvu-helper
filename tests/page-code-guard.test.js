@@ -221,20 +221,20 @@ describe('the StatusMenu bridge answers a contained menu frame only', () => {
         expect(asked).toBe(0);
     });
 
-    it('MUTATION TARGET — the dispatcher checks the sender before any lane reads, for all six requests', () => {
+    it('MUTATION TARGET — the dispatcher checks the sender before any lane reads, for all seven requests', () => {
         const dispatcher = source('src/features/statusmenu-pack/statusmenu-dispatcher.js');
         const listener = dispatcher.slice(dispatcher.indexOf('export function wireStatusMenuDispatcher'));
         const check = listener.indexOf('if (sender.isBridge && !sender.ok) {');
         expect(check).toBeGreaterThan(-1);
         expect(listener.slice(check, listener.indexOf('}', check))).toContain('return;');
-        for (const reader of ['readMenuLorebookContentRequest(', 'readMenuImageRequest(', 'readMenuLinkRequest(',
+        for (const reader of ['readMenuLorebookContentRequest(', 'readMenuImageRequest(', 'readMenuFontRequest(', 'readMenuLinkRequest(',
             'readMenuFormatterRequest(', 'readMenuActionInputsRequest(', 'readMenuActionRequest(']) {
             expect(listener.indexOf(reader), reader).toBeGreaterThan(check);
         }
         const listStart = dispatcher.indexOf('const MENU_BRIDGE_REQUEST_TYPES');
         expect(listStart).toBeGreaterThan(-1);
         const list = dispatcher.slice(listStart, dispatcher.indexOf(']);', listStart));
-        for (const type of ['MENU_LOREBOOK_CONTENT_MESSAGE', 'MENU_IMAGE_MESSAGE', 'MENU_LINK_MESSAGE',
+        for (const type of ['MENU_LOREBOOK_CONTENT_MESSAGE', 'MENU_IMAGE_MESSAGE', 'MENU_FONT_MESSAGE', 'MENU_LINK_MESSAGE',
             'MENU_FORMATTER_MESSAGE', 'MENU_ACTION_INPUTS_MESSAGE', 'MENU_ACTION_MESSAGE']) {
             expect(list, type).toContain(type);
         }

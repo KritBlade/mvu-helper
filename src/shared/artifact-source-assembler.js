@@ -21,11 +21,14 @@
 // Assembly is `{ ...sidecar, content: <the .txt> }` — nothing renamed, nothing defaulted.
 
 // The directories this format defines. Anything else at the top level is an ERROR, never a silent
-// skip: a developer who invents `lorebooks/` must be told nothing reads it (authority §28.1 — genre
-// material lives BESIDE the artifact folder, not inside it). Dot-prefixed names are tooling residue
-// (.gitkeep, .DS_Store) and are ignored. README files (README.txt / README.md, any depth) are
-// ignored the same way — documentation FOR the developer, read by nothing (§28.1; the W8 skeletons
-// ship them to say a folder's file is a placeholder, e.g. that a layout is authored in the builder).
+// skip: a developer who invents `lorebooks/` must be told nothing reads it (authority §28.1). What
+// does not ship lives BESIDE the artifact folder, or inside it in a folder whose name starts with `_`.
+// Three kinds of path are ignored anywhere in the tree (§28.1): a dot-prefixed name (tooling residue:
+// .gitkeep, .DS_Store); anything inside a folder whose name starts with `_` (the developer's own
+// material, kept there on purpose: _template/, entries/_drafts/); and README files (README.txt /
+// README.md), documentation FOR the developer (the W8 skeletons ship them to say a folder's file is a
+// placeholder, e.g. that a layout is authored in the builder). A FILE whose name starts with `_` is
+// read like any other: packs name regex files that way (regex/_GameStartMenu__.json).
 const SECTION_DIRECTORIES = ['engine', 'entries', 'events', 'layout', 'panel', 'regex', 'schema'];
 
 // Sidecar keys refused with the reason each has exactly ONE honest source (authority §28.2).
@@ -42,6 +45,7 @@ const BOOLEAN_TYPE_KEYS = ['constant', 'selective', 'vectorized'];
 const normalize = (text) => String(text ?? '').replace(/\r\n/g, '\n');
 const baseName = (p) => p.slice(p.lastIndexOf('/') + 1);
 const isDotPath = (p) => p.split('/').some((part) => part.startsWith('.'));
+const isInUnderscoreFolder = (p) => p.split('/').slice(0, -1).some((folder) => folder.startsWith('_'));
 const isReadmePath = (p) => /^readme[.](txt|md)$/i.test(baseName(p));
 
 // files: [{path, text}], paths relative to the artifact folder root, forward slashes.
@@ -54,7 +58,7 @@ export function assembleArtifactSource(files) {
     const byPath = new Map();
     for (const f of Array.isArray(files) ? files : []) {
         const p = String(f.path).replace(/\\/g, '/').replace(/^\.?\//, '');
-        if (isDotPath(p) || isReadmePath(p)) continue;
+        if (isDotPath(p) || isInUnderscoreFolder(p) || isReadmePath(p)) continue;
         byPath.set(p, normalize(f.text));
     }
 
@@ -86,12 +90,16 @@ export function assembleArtifactSource(files) {
         if (p === 'pack.json') continue;
         const slash = p.indexOf('/');
         if (slash < 0) {
-            errors.push('unexpected file at the artifact folder root: "' + p + '" — only pack.json lives there');
+            errors.push('unexpected file at the artifact folder root: "' + p + '" — only pack.json lives there; a file that is not '
+                + 'meant to ship goes beside the artifact folder, or in a folder whose name starts with _, which nothing reads');
             continue;
         }
         const dir = p.slice(0, slash);
         if (!SECTION_DIRECTORIES.includes(dir)) {
-            if (!topLevel.has(dir)) errors.push('unknown directory "' + dir + '/" — this format defines ' + SECTION_DIRECTORIES.map((d) => d + '/').join(' ') + '; genre material belongs BESIDE the artifact folder, not inside it');
+            if (!topLevel.has(dir)) {
+                errors.push('unknown directory "' + dir + '/" — this format defines ' + SECTION_DIRECTORIES.map((d) => d + '/').join(' ')
+                    + '; a folder that is not meant to ship goes beside the artifact folder, or is renamed _' + dir + '/, which nothing reads');
+            }
         }
         topLevel.set(dir, p);
     }

@@ -4,10 +4,14 @@
 // What each block guards, and the mutation that proves the guard is one (run by hand, recorded):
 //   • the sandbox is EXACTLY two tokens — MUTATION: add allow-same-origin to MENU_FRAME_SANDBOX →
 //     the invariant test fails;
-//   • the CSP never says 'self' and never lists SillyTavern's origin (its images come through the
-//     page); connect-src is 'none';
+//   • the CSP never says 'self' and never lists SillyTavern's origin (its images and its font come
+//     through the page); connect-src is 'none'; font-src is exactly `data: blob:`, which send no request;
 //   • the SillyTavern image read goes only to SillyTavern's origin, never to /api — MUTATION: drop
 //     the origin comparison in menuImageRequestProblem → the evil.example cases pass and the test fails;
+//   • SillyTavern's font is read from its font folder only, the face for each weight is the one the page
+//     draws with, and the frame's request names nothing — MUTATIONS (run 2026-12-07, each caught): drop the
+//     folder check in menuFontRequestProblem; take the first rule declaring a weight, not the last; install
+//     no face in the prelude; add a family to the prelude's request; add `http:` to font-src;
 //   • the srcdoc order is DOCTYPE → CSP → prelude → author document — MUTATION: swap the prelude and
 //     the body in composeMenuFrameSrcdoc → the order test fails;
 //   • the prelude defines every name the builder's runtime feature-detects first, and the init chain
@@ -51,6 +55,7 @@ import {
     MENU_STATE_MESSAGE, MENU_FRAME_READY_MESSAGE, MENU_FRAME_HEIGHT_MESSAGE, MENU_FRAME_OVERLAY_MESSAGE, MENU_FRAME_ERROR_MESSAGE, MENU_LOREBOOK_CONTENT_MESSAGE,
     readMenuFrameMessage, readMenuLorebookContentRequest, lorebookContentByKey, menuFrameErrorVerdict,
     MENU_IMAGE_MESSAGE, readMenuImageRequest, menuImageRequestProblem,
+    MENU_FONT_MESSAGE, MENU_FONT_FOLDER, MENU_FONT_WEIGHTS, readMenuFontRequest, menuFontRequestProblem, fontFamiliesOf, menuFontFaceChoice,
     MENU_LINK_MESSAGE, readMenuLinkRequest, isMenuFrameSandbox, menuLinkOpenVerdict,
     MENU_FRAME_STYLE, MENU_FRAME_LIFTED_STYLE, menuFrameLiftStep,
     menuFramePrelude, composeMenuFrameSrcdoc, MENU_MVU_READY_EVENT,
@@ -105,9 +110,10 @@ describe('the sandbox', () => {
 });
 
 describe('the CSP', () => {
-    it("allows nothing but inline script and style, and images from data:, blob: and the list — never 'self'", () => {
+    it("allows nothing but inline script and style, images from data:, blob: and the list, and fonts from data: and blob: — never 'self'", () => {
         const csp = buildMenuFrameCsp({ imageSources: '' });
         expect(csp).toContain('img-src data: blob:;');
+        expect(csp.split('; ').filter((directive) => directive.startsWith('font-src'))).toEqual(['font-src data: blob:']);
         expect(csp).not.toContain("'self'");
         expect(csp).toContain("default-src 'none'");
         expect(csp).toContain("connect-src 'none'");
@@ -152,6 +158,88 @@ describe('the SillyTavern image read — images only, SillyTavern\'s only', () =
     });
     it('the prelude asks for images by the same message type the page answers', () => {
         expect(menuFramePrelude({ mid: 0, mvuData: { stat_data: null } })).toContain(JSON.stringify(MENU_IMAGE_MESSAGE));
+    });
+});
+
+// SillyTavern's webfonts/NotoSans/stylesheet.css as it declares the upright faces, in its order (read off a
+// live SillyTavern, 2026-12-07): ExtraBold is declared `bold` before Bold, so Bold, the later, is the one the
+// page draws 700 with. Its italic faces are left out; the choice skips them by style.
+const ST_FONT_SHEET = ST_ORIGIN + '/webfonts/NotoSans/stylesheet.css';
+const notoFace = (file, weight, style = 'normal') => ({
+    family: "'Noto Sans'", weight, style,
+    src: `url('${file}.woff2') format('woff2'), url('${file}.woff') format('woff')`,
+    baseUrl: ST_FONT_SHEET,
+});
+const ST_NOTO_SANS_RULES = [
+    notoFace('NotoSans-Black', '900'), notoFace('NotoSans-ExtraBold', 'bold'), notoFace('NotoSans-Bold', 'bold'),
+    notoFace('NotoSans-Italic', 'normal', 'italic'), notoFace('NotoSans-Light', '300'), notoFace('NotoSans-ExtraLight', '200'),
+    notoFace('NotoSans-Medium', '500'), notoFace('NotoSans-Regular', 'normal'), notoFace('NotoSans-SemiBold', '600'),
+    notoFace('NotoSans-Thin', '100'),
+];
+const noto = (file) => ST_ORIGIN + '/webfonts/NotoSans/' + file + '.woff2';
+
+describe("SillyTavern's font — handed over by the page, from its font folder only", () => {
+    it('reads the request: a requestId and nothing else', () => {
+        expect(readMenuFontRequest({ type: MENU_FONT_MESSAGE, requestId: 'f1', url: '/api/secrets/view', family: 'x' })).toEqual({ mine: true, ok: true, requestId: 'f1' });
+        expect(readMenuFontRequest({ type: MENU_FONT_MESSAGE }).ok).toBe(false);
+        expect(readMenuFontRequest({ type: 'other', requestId: 'f1' }).mine).toBe(false);
+    });
+    it('MUTATION TARGET — reads a face from SillyTavern\'s font folder only', () => {
+        expect(MENU_FONT_FOLDER).toBe('/webfonts/');
+        expect(menuFontRequestProblem(noto('NotoSans-Regular') + '#x', ST_ORIGIN)).toEqual({ ok: true, href: noto('NotoSans-Regular') });
+        expect(menuFontRequestProblem('/webfonts/NotoSans/NotoSans-Bold.woff2', ST_ORIGIN).ok).toBe(true);
+        for (const url of ['/user/images/a.woff2', '/api/secrets/view', '/webfonts/../api/secrets/view', '/webfontsx/a.woff2',
+            'https://evil.example/webfonts/a.woff2', '//evil.example/webfonts/a.woff2', '/css/fontawesome.css']) {
+            expect(menuFontRequestProblem(url, ST_ORIGIN).ok, url).toBe(false);
+        }
+    });
+    it('reads a font-family value as its names, unquoted, in order', () => {
+        expect(fontFamiliesOf('"Noto Sans", sans-serif')).toEqual(['Noto Sans', 'sans-serif']);
+        expect(fontFamiliesOf(" 'My Font' ,Arial")).toEqual(['My Font', 'Arial']);
+        expect(fontFamiliesOf('')).toEqual([]);
+        expect(fontFamiliesOf(null)).toEqual([]);
+    });
+    it("hands over SillyTavern's own faces for GUI-DNA's four weights, each the face the page draws with", () => {
+        expect(MENU_FONT_WEIGHTS).toEqual([400, 500, 600, 700]);
+        const choice = menuFontFaceChoice({ stack: ' "Noto Sans", sans-serif', rules: ST_NOTO_SANS_RULES, stOrigin: ST_ORIGIN });
+        expect(choice.stack).toBe('"Noto Sans", sans-serif');
+        expect(choice.family).toBe('Noto Sans');
+        expect(choice.faces).toEqual([
+            { href: noto('NotoSans-Regular'), weight: 'normal', style: 'normal' },
+            { href: noto('NotoSans-Medium'), weight: '500', style: 'normal' },
+            { href: noto('NotoSans-SemiBold'), weight: '600', style: 'normal' },
+            { href: noto('NotoSans-Bold'), weight: 'bold', style: 'normal' },
+        ]);
+        expect(choice.refused).toEqual([]);
+    });
+    it('MUTATION TARGET — never hands over a face declared outside the font folder, whoever declared it', () => {
+        const userSheet = ST_ORIGIN + '/css/user.css';
+        const rules = [
+            ...ST_NOTO_SANS_RULES,
+            { family: 'Noto Sans', weight: '400', style: 'normal', src: "url('/api/secrets/view')", baseUrl: userSheet },
+            { family: 'Noto Sans', weight: '700', style: 'normal', src: "url('../user/files/x.woff2')", baseUrl: userSheet },
+            { family: 'Noto Sans', weight: '600', style: 'normal', src: "url('https://evil.example/x.woff2')", baseUrl: userSheet },
+        ];
+        const choice = menuFontFaceChoice({ stack: '"Noto Sans"', rules, stOrigin: ST_ORIGIN });
+        expect(choice.faces.map((face) => face.href)).toEqual([noto('NotoSans-Regular'), noto('NotoSans-Medium'), noto('NotoSans-SemiBold'), noto('NotoSans-Bold')]);
+        expect(choice.refused).toHaveLength(3);
+        expect(choice.refused.join(' ')).toContain('/api/secrets/view');
+    });
+    it('takes the first family of the stack it can hand over, and a variable font once', () => {
+        const rules = [
+            { family: '"Inter"', weight: '400', style: 'normal', src: "url('https://fonts.example/inter.woff2')", baseUrl: ST_ORIGIN + '/' },
+            { family: 'Recursive', weight: '300 1000', style: 'normal', src: "local('Recursive'), url(/webfonts/Recursive/Recursive.woff2)", baseUrl: ST_ORIGIN + '/css/user.css' },
+            ...ST_NOTO_SANS_RULES,
+        ];
+        const choice = menuFontFaceChoice({ stack: 'Inter, recursive, "Noto Sans"', rules, stOrigin: ST_ORIGIN });
+        expect(choice.family).toBe('recursive');
+        expect(choice.faces).toEqual([{ href: ST_ORIGIN + '/webfonts/Recursive/Recursive.woff2', weight: '300 1000', style: 'normal' }]);
+        expect(choice.refused).toEqual(['https://fonts.example/inter.woff2 (not a SillyTavern URL — only SillyTavern\'s own font is handed over)']);
+    });
+    it('answers a reason when the page names no font, or none it can hand over', () => {
+        expect(menuFontFaceChoice({ stack: '', rules: ST_NOTO_SANS_RULES, stOrigin: ST_ORIGIN }).reason).toMatch(/no --mainFontFamily/);
+        expect(menuFontFaceChoice({ stack: 'Georgia, serif', rules: ST_NOTO_SANS_RULES, stOrigin: ST_ORIGIN }).reason).toMatch(/no family/);
+        expect(menuFontFaceChoice({ stack: '"Noto Sans"', rules: [notoFace('NotoSans-Italic', 'normal', 'italic')], stOrigin: ST_ORIGIN }).faces).toBeUndefined();
     });
 });
 
@@ -361,6 +449,65 @@ describe('the prelude', () => {
             expect(links).toEqual([]);
         }
     });
+    // The font lane, as the frame runs it: a FontFace and a document.fonts that record what they are given.
+    function preludeWithFonts({ hasFontFace = true } = {}) {
+        const posted = [];
+        const handlers = {};
+        const added = [];
+        const rootStyle = {};
+        class FakeFontFace {
+            constructor(family, bytes, descriptors) { Object.assign(this, { family, bytes, descriptors }); this.loaded = Promise.resolve(this); }
+        }
+        const win = {
+            parent: { postMessage: (m) => posted.push(m) },
+            addEventListener: (name, fn) => { handlers[name] = handlers[name] || []; handlers[name].push(fn); },
+            requestAnimationFrame() {}, innerWidth: 0, innerHeight: 0,
+            ...(hasFontFace ? { FontFace: FakeFontFace } : {}),
+        };
+        const doc = {
+            addEventListener() {}, body: null, baseURI: ST_ORIGIN + '/',
+            fonts: { add: (face) => added.push(face) },
+            documentElement: { style: { setProperty: (name, value) => { rootStyle[name] = value; } } },
+        };
+        new Function('window', 'document', menuFramePrelude({ mid: 1, mvuData: { stat_data: null } }))(win, doc);
+        const answer = (data) => handlers.message.forEach((fn) => fn({ data }));
+        const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+        return { posted, added, rootStyle, answer, settle };
+    }
+    it('MUTATION TARGET — asks the page for SillyTavern\'s font naming nothing, and installs the faces it is given', async () => {
+        const { posted, added, rootStyle, answer, settle } = preludeWithFonts();
+        const requests = posted.filter((m) => m.type === MENU_FONT_MESSAGE);
+        expect(requests).toHaveLength(1);
+        expect(Object.keys(requests[0]).sort()).toEqual(['requestId', 'type']);
+        answer({
+            type: MENU_FONT_MESSAGE + '-result', requestId: requests[0].requestId, stack: '"Noto Sans", sans-serif', family: 'Noto Sans',
+            faces: [{ weight: 'normal', style: 'normal', blob: new Blob(['regular']) }, { weight: 'bold', style: 'normal', blob: new Blob(['bold']) }, { weight: '600', blob: 'not a blob' }],
+        });
+        await settle();
+        expect(added.map((face) => [face.family, face.descriptors.weight, face.descriptors.style, new TextDecoder().decode(face.bytes)]))
+            .toEqual([['Noto Sans', 'normal', 'normal', 'regular'], ['Noto Sans', 'bold', 'normal', 'bold']]);
+        expect(rootStyle['--mainFontFamily']).toBe('"Noto Sans", sans-serif');
+        expect(posted.filter((m) => m.type === MENU_FRAME_ERROR_MESSAGE)).toEqual([]);
+    });
+    it('a page with no font to give leaves the menu on its own fallbacks, and says nothing as an error', async () => {
+        const { posted, added, rootStyle, answer, settle } = preludeWithFonts();
+        const request = posted.find((m) => m.type === MENU_FONT_MESSAGE);
+        answer({ type: MENU_FONT_MESSAGE + '-result', requestId: request.requestId, reason: 'no family of "Georgia" has a face in SillyTavern\'s font folder' });
+        await settle();
+        expect(added).toEqual([]);
+        expect(rootStyle).toEqual({});
+        expect(posted.filter((m) => m.type === MENU_FRAME_ERROR_MESSAGE)).toEqual([]);
+    });
+    it('an answer to no request of its own installs nothing', async () => {
+        const { added, answer, settle } = preludeWithFonts();
+        answer({ type: MENU_FONT_MESSAGE + '-result', requestId: 'font-forged', stack: 'x', family: 'x', faces: [{ weight: '400', style: 'normal', blob: new Blob(['x']) }] });
+        await settle();
+        expect(added).toEqual([]);
+    });
+    it('a browser with no FontFace asks for nothing', () => {
+        expect(preludeWithFonts({ hasFontFace: false }).posted.filter((m) => m.type === MENU_FONT_MESSAGE)).toEqual([]);
+    });
+
     it('a click that is not on a link does nothing', () => {
         const { event, links } = clickOn('https://a.example/', { target: { closest: () => null } });
         expect(event.prevented).toBe(false);

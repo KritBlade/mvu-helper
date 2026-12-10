@@ -142,18 +142,20 @@ because the engine reads them.
 **When the layout changes** — a new cell, a new formula:
 
 1. Change it in the builder.
-2. Export **Refresh layout .zip** (`statusmenu-layout.zip`) and extract it into
-   `<workspace>/statusmenu/`. It carries `layout/layout.json` and `engine/layoutFormatters.cjs` and
-   never `statusMenuLogic.cjs` or `pack.json`, so it is safe over work in progress.
+2. Export **Refresh workspace** (`statusmenu-refresh.zip`) and extract it into
+   `<workspace>/statusmenu/`. It carries `layout/layout.json`, `engine/layoutFormatters.cjs` and the
+   menu shell, `regex/StatusMenu.json`, and never `statusMenuLogic.cjs` or `pack.json`, so it is safe
+   over work in progress.
 3. Run verify, or let `npm run dev` pick it up. A cell naming a formatter the engine does not export
    is an error naming the cell.
 
 Your file changes only for what the builder cannot write: an action (a button, a row verb), its
 inputs, or a formatter written by hand.
 
-**The menu shell is a third export.** `regex/StatusMenu.json` — the regex that draws the menu — is
-written by the bootstrap zip only. When the builder's menu runtime changes, re-emit it with the
-builder repo's `tools/emit-pack-host-shell.mjs`; a refresh zip never carries it.
+**The menu shell is the builder's too.** `regex/StatusMenu.json`, the regex that draws the menu, is
+the builder's menu runtime plus the project's Global CSS. The bootstrap zip and every refresh zip
+write it, so a refresh also brings a newer runtime. The builder repo's `tools/emit-pack-host-shell.mjs`
+re-emits it on its own.
 
 **A workspace bootstrapped before 2.7.0 moves once:** put `"layoutFormatters.cjs"` before
 `"statusMenuLogic.cjs"` in `engineOrder`; in `statusMenuLogic.cjs`, delete the formatters the layout
@@ -251,6 +253,7 @@ wrapper (`event.source` is `window.parent`, `event.origin` `"null"`). So a docum
 | frame → page | `mvu-statusmenu-action-inputs` | `{ requestId, action, args }` | `-result` |
 | frame → page | `mvu-helper:statusmenu-lorebook-content` | `{ requestId, key }` | `-result` `{ content }` — ONE entry's content, matched on `keys[]` or `comment` |
 | frame → page | `mvu-helper:statusmenu-image` | `{ requestId, url }` | `-result` `{ blob }` — a SillyTavern-origin image only, never `/api/`, only an `image/*` answer |
+| frame → page | `mvu-helper:statusmenu-font` | `{ requestId }` — it names no file and no family | `-result` `{ stack, family, faces: [{ weight, style, blob }] }` — the page's `--mainFontFamily` and, for its first family with faces in SillyTavern's `/webfonts/` folder, the upright face of each weight 400, 500, 600 and 700, only a `font/*` answer; or `{ reason }` |
 | frame → page | `mvu-helper:statusmenu-link` | `{ url }` | none — the page opens the URL in a new tab: http(s) only, only from a menu frame, only right after a click |
 | frame → host | `mvu-helper:statusmenu-ready` · `-height` · `-overlay` · `-error` | `{}` · `{ height }` · `{ open }` · `{ message, source, line }` | `ready` is answered with `statusmenu-state` |
 | wrapper → host | `mvu-helper:statusmenu-blocked` · `-reloaded` | `{ url }` · `{}` | none; the wrapper's own — the relay passes neither type from the document |
@@ -275,7 +278,11 @@ full-screen popup opening or closing, and any uncaught error. While a popup is o
 top layer, so SillyTavern's top bar and send form sit under it. Closing it is the menu's own: the host
 adds no Escape key or click-outside close. An `<img>` pointing at
 SillyTavern is read through the page and shown as `blob:` — SillyTavern sends
-`Cross-Origin-Resource-Policy: same-origin`, so a direct load from the frame is dropped. A click on an
+`Cross-Origin-Resource-Policy: same-origin`, so a direct load from the frame is dropped. SillyTavern's
+font arrives the same way: the prelude asks for it once, installs the faces the page hands over as the
+frame's own, and then sets `--mainFontFamily` on the root to SillyTavern's value, so a menu written
+`font-family: var(--mainFontFamily, "Noto Sans", system-ui, sans-serif)` draws in SillyTavern's font, as
+mvu-helper's own panel does, and in its fallbacks until the faces are in. A click on an
 http(s) `<a href>` is handed to the page, which opens it in a new tab: the frame may open no tab itself, and
 the wrapper refuses any page loaded inside it.
 A link the menu handles itself (its click handler calls `preventDefault`) and an in-page `#anchor` stay the
@@ -284,8 +291,9 @@ menu's. Macros such as
 are not, because a mounted document replaces no match.
 
 The Content-Security-Policy is `default-src 'none'`, inline script and style only, `connect-src
-'none'`, and `img-src data: blob:` plus the user's global image-source list (Main tab; default
-`http: https:`). A `<script src>`, `import()` or `eval` is refused.
+'none'`, `img-src data: blob:` plus the user's global image-source list (Main tab; default
+`http: https:`), and `font-src data: blob:`: a menu may carry a font of its own in its document, and loads
+none from an address. A `<script src>`, `import()` or `eval` is refused.
 
 **A document that reads `window.parent` outside a `try` dies at that line** and is not re-hosted
 uncontained; mvu-helper warns naming the `SecurityError` and the fix. Every MvuStatMenuBuilder export

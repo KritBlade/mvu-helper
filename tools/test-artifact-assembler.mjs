@@ -71,6 +71,7 @@ expectError('sidecar carrying uid', mutate(CLEAN, 'entries/lore/Airi.json', { pa
 expectError('boolean constant refused with the type it meant', mutate(CLEAN, 'entries/lore/Airi.json', { path: 'entries/lore/Airi.json', text: JSON.stringify({ comment: 'x', constant: true }) }), 'type: "constant"');
 expectError('sidecar that is not an object', mutate(CLEAN, 'entries/lore/Airi.json', { path: 'entries/lore/Airi.json', text: '[1]' }), 'must be a JSON object');
 expectError('stray file at the artifact root', CLEAN.concat([{ path: 'notes.txt', text: 'hi' }]), 'unexpected file at the artifact folder root');
+expectError('and it is told where an unshipped file goes', CLEAN.concat([{ path: 'notes.txt', text: 'hi' }]), 'in a folder whose name starts with _');
 // README files are documentation FOR the developer and are IGNORED anywhere in the tree (28.1 —
 // the W8 skeletons ship them beside placeholder files). The ignore is NARROW: the stray cases
 // above still error, so this is not a general stray-swallower.
@@ -83,6 +84,24 @@ expectError('stray file at the artifact root', CLEAN.concat([{ path: 'notes.txt'
     const res = assembleArtifactSource(withReadmes);
     check('README.txt / README.md ignored at any depth', res.errors.length === 0, res.errors);
 }
+// A folder whose name starts with `_` is the developer's own material: IGNORED with everything in it,
+// at any depth (28.1). The ignore is for FOLDERS: a file whose name starts with `_` is read like any
+// other, because packs name regex files that way, and an unprefixed stray still errors.
+{
+    const withOwnMaterial = CLEAN.concat([
+        { path: '_template/sample-layout.json', text: '{}' },
+        { path: '_template/notes.txt', text: 'kept with the pack, never shipped' },
+        { path: 'entries/_drafts/Rin.txt', text: 'a draft with no sidecar' },
+    ]);
+    const res = assembleArtifactSource(withOwnMaterial);
+    check('a folder starting with _ is ignored, at the top and under entries/', res.errors.length === 0, res.errors);
+    check('nothing in it reaches the pack', res.pack.entries.length === 2 && !res.pack.entries.some((e) => /draft/.test(e.content)));
+    const startRegex = { id: 'y', script_name: '_Start', find_regex: 'b', replace_string: '' };
+    const withUnderscoreFile = assembleArtifactSource(CLEAN.concat([{ path: 'regex/_Start.json', text: JSON.stringify(startRegex) }]));
+    check('a FILE starting with _ is read: regex/_Start.json ships',
+        withUnderscoreFile.errors.length === 0 && withUnderscoreFile.pack.regex.some((r) => r.script_name === '_Start'), withUnderscoreFile.errors);
+}
+expectError('an unknown directory is told it can be renamed with _', CLEAN.concat([{ path: 'template/x.json', text: '{}' }]), 'or is renamed _template/');
 expectError('unknown directory named', CLEAN.concat([{ path: 'lorebooks/x.txt', text: 'x' }]), 'unknown directory "lorebooks/"');
 expectError('non-entry extension inside entries/', CLEAN.concat([{ path: 'entries/lore/pic.png', text: 'x' }]), 'entries/lore/pic.png is neither');
 expectError('layout/ with a wrong filename', CLEAN.concat([{ path: 'layout/menu.json', text: '{}' }]), 'the one file this format reads there is layout.json');

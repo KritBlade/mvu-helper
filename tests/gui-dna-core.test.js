@@ -199,6 +199,7 @@ describe('recordCard, field, controlRow, hint', () => {
     it('field and control row wrap their parts; a hint is keyed', () => {
         expect(field(['<X>', '<Y>'])).toBe('<div class="mvuh-field"><X><Y></div>');
         expect(field(['<X>'], { isSpan: true })).toBe('<div class="mvuh-field mvuh-span"><X></div>');
+        expect(field(['<X>'], { isSpan: true, isAdvanced: true })).toBe('<div class="mvuh-field mvuh-span is-advanced"><X></div>');
         expect(controlRow(['<X>'])).toBe('<div class="mvuh-control-row"><X></div>');
         expect(hint({ text: 'One line.' })).toBe('<p class="mvuh-hint" data-i18n="One line.">One line.</p>');
     });

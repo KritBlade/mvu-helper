@@ -69,8 +69,9 @@ gamelogic/
 ```
 
 - Only `pack.json` sits at the root, and only these directories (`layout/` and `events/` belong to other
-  pack types and are refused here). Any path with a segment starting with `.`, and any `README.txt` or
-  `README.md`, is ignored.
+  pack types and are refused here). Any path with a segment starting with `.`, anything inside a folder
+  whose name starts with `_` (your own material kept in the pack's folder, such as `_template/`), and any
+  `README.txt` or `README.md`, is ignored. A file whose name starts with `_` is read like any other.
 - **`pack.json`** carries the top-level fields below, plus `engineOrder`. `state`, `exposes` and
   `requiresUpdateVariable` exist only here — no directory produces them.
 - **`engine/`** — `engineOrder` must name every file in `engine/`, and every name must exist. The files are

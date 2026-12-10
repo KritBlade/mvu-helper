@@ -39,6 +39,7 @@ import { getStandaloneLorebookEntries, getPrimaryLorebookEntries } from '../../s
 import {
     readMenuLorebookContentRequest, lorebookContentByKey, MENU_LOREBOOK_CONTENT_MESSAGE,
     readMenuImageRequest, menuImageRequestProblem, MENU_IMAGE_MESSAGE, MENU_IMAGE_MAX_BYTES, MENU_STATE_MESSAGE,
+    readMenuFontRequest, menuFontFaceChoice, menuFontRequestProblem, MENU_FONT_MESSAGE, MENU_FONT_MAX_BYTES,
     readMenuLinkRequest, menuLinkOpenVerdict, MENU_LINK_MESSAGE, menuBridgeSenderVerdict,
 } from './statusmenu-frame-core.js';
 import { pushMenuState, menuFrameMessageId, isContainedMenuFrame } from './statusmenu-frame.js';
@@ -239,20 +240,91 @@ export async function runMenuFormatterBatch(requests, messageId) {
     return { ok: true, map: result.map, missing: result.missing };
 }
 
-// The mediated SillyTavern image read (statusmenu-frame-core.js readMenuImageRequest): a GET of a
-// same-origin URL outside /api/, answered with the bytes ONLY when the response is image/* and under
-// the size cap. Anything else answers a reason — never the body — so the channel cannot read a
-// non-image resource even by asking for one.
-async function readSillyTavernImage(url) {
-    const where = menuImageRequestProblem(url, window.location.origin);
+// One SillyTavern file a menu is handed, an image or a font face: a same-origin GET of the place `where`
+// allowed (statusmenu-frame-core.js menuImageRequestProblem or menuFontRequestProblem), answered with the
+// bytes ONLY when the response's type starts with `typePrefix` and it is under `maxBytes`. Anything else
+// answers a reason — never the body — so the channel cannot read another kind of file even by asking for one.
+async function readSillyTavernFile(where, { typePrefix, kind, maxBytes }) {
     if (!where.ok) return { reason: where.reason };
     const response = await fetch(where.href, { credentials: 'same-origin' });
     if (!response.ok) return { reason: 'SillyTavern answered ' + response.status };
     const type = String(response.headers.get('content-type') || '').toLowerCase();
-    if (!type.startsWith('image/')) return { reason: 'not an image (' + (type || 'no content-type') + ')' };
+    if (!type.startsWith(typePrefix)) return { reason: 'not ' + kind + ' (' + (type || 'no content-type') + ')' };
     const blob = await response.blob();
-    if (blob.size > MENU_IMAGE_MAX_BYTES) return { reason: 'larger than ' + Math.round(MENU_IMAGE_MAX_BYTES / 1048576) + ' MB' };
+    if (blob.size > maxBytes) return { reason: 'larger than ' + Math.round(maxBytes / 1048576) + ' MB' };
     return { blob };
+}
+
+// The mediated SillyTavern image read (statusmenu-frame-core.js readMenuImageRequest): a URL outside
+// /api/, and only an image/* answer.
+const readSillyTavernImage = (url) => readSillyTavernFile(menuImageRequestProblem(url, window.location.origin),
+    { typePrefix: 'image/', kind: 'an image', maxBytes: MENU_IMAGE_MAX_BYTES });
+
+// The page's @font-face rules in document order, as menuFontFaceChoice reads them: every stylesheet of
+// SillyTavern's origin, its @import-ed sheets in place and the rules inside @media or @supports included.
+// A sheet from another origin is skipped unread: its rules cannot be read, and its fonts are not
+// SillyTavern's to hand over.
+function pageFontFaceRules() {
+    const rules = [];
+    const walk = (list, baseUrl) => {
+        for (const rule of Array.from(list || [])) {
+            if (rule instanceof CSSImportRule) {
+                if (rule.styleSheet) walkSheet(rule.styleSheet);
+            } else if (rule instanceof CSSFontFaceRule) {
+                const read = (name) => rule.style.getPropertyValue(name);
+                rules.push({ family: read('font-family'), weight: read('font-weight'), style: read('font-style'), src: read('src'), baseUrl });
+            } else if (rule.cssRules) {
+                walk(rule.cssRules, baseUrl);
+            }
+        }
+    };
+    const walkSheet = (sheet) => {
+        const baseUrl = sheet.href || document.baseURI;
+        if (new URL(baseUrl, document.baseURI).origin !== window.location.origin) return;
+        let list;
+        try { list = sheet.cssRules; }
+        catch (e) {
+            log.warn('a stylesheet of SillyTavern\'s own could not be read for its fonts (' + baseUrl + '):', e);
+            return;
+        }
+        walk(list, baseUrl);
+    };
+    for (const sheet of Array.from(document.styleSheets)) walkSheet(sheet);
+    return rules;
+}
+
+// Each face file read once per page: the same bytes answer every menu that asks. A read that fails is
+// not kept, so the next menu asks again.
+const fontFaceReads = new Map();
+
+// One face file of SillyTavern's font folder (statusmenu-frame-core.js menuFontRequestProblem), and only a
+// font/* answer.
+function readSillyTavernFontFace(href) {
+    if (!fontFaceReads.has(href)) {
+        const read = readSillyTavernFile(menuFontRequestProblem(href, window.location.origin),
+            { typePrefix: 'font/', kind: 'a font', maxBytes: MENU_FONT_MAX_BYTES });
+        fontFaceReads.set(href, read);
+        void read.then((result) => { if (!result.blob) fontFaceReads.delete(href); }, () => fontFaceReads.delete(href));
+    }
+    return fontFaceReads.get(href);
+}
+
+// SillyTavern's font for a menu: its --mainFontFamily, and the bytes of the faces menuFontFaceChoice picks
+// for its first family the page can hand over. A face that cannot be read is left out and logged; with
+// none left the answer is a reason, and the menu draws in its own fallbacks.
+async function readSillyTavernFont() {
+    const stack = getComputedStyle(document.documentElement).getPropertyValue('--mainFontFamily');
+    const choice = menuFontFaceChoice({ stack, rules: pageFontFaceRules(), stOrigin: window.location.origin });
+    if (choice.refused.length) log.domain('pipeline', 'verbose', 'font faces not handed to menus, outside SillyTavern\'s font folder: ' + choice.refused.join('; '));
+    if (choice.reason) return { reason: choice.reason };
+    const reads = await Promise.all(choice.faces.map((face) => readSillyTavernFontFace(face.href)));
+    const faces = [];
+    choice.faces.forEach((face, index) => {
+        if (reads[index].blob) faces.push({ weight: face.weight, style: face.style, blob: reads[index].blob });
+        else log.domain('pipeline', 'verbose', 'font face not handed to menus: ' + face.href + ' — ' + reads[index].reason);
+    });
+    if (!faces.length) return { reason: 'no face of "' + choice.family + '" could be read' };
+    return { stack: choice.stack, family: choice.family, faces };
 }
 
 // ── the wire (postMessage) ───────────────────────────────────────────────────
@@ -260,7 +332,7 @@ async function readSillyTavernImage(url) {
 // The requests a menu frame makes of the page — every lane below. Answered for a contained menu frame
 // only (menuBridgeSenderVerdict), whichever host mounted it.
 const MENU_BRIDGE_REQUEST_TYPES = new Set([
-    MENU_LOREBOOK_CONTENT_MESSAGE, MENU_IMAGE_MESSAGE, MENU_LINK_MESSAGE,
+    MENU_LOREBOOK_CONTENT_MESSAGE, MENU_IMAGE_MESSAGE, MENU_FONT_MESSAGE, MENU_LINK_MESSAGE,
     MENU_FORMATTER_MESSAGE, MENU_ACTION_INPUTS_MESSAGE, MENU_ACTION_MESSAGE,
 ]);
 
@@ -337,6 +409,31 @@ export function wireStatusMenuDispatcher() {
                 })
                 .catch((e) => {
                     log.warn('SillyTavern image read failed for ' + image.url + ':', e);
+                });
+            return;
+        }
+
+        // SillyTavern's font for a menu (statusmenu-frame-core.js readMenuFontRequest): the request names
+        // nothing, so what is read is the page's own choice, from its font folder only.
+        const font = readMenuFontRequest(event && event.data);
+        if (font.mine) {
+            if (!font.ok) {
+                log.warn('a menu sent a malformed ' + MENU_FONT_MESSAGE + ' request — ignored: ' + font.reason);
+                return;
+            }
+            void readSillyTavernFont()
+                .then((res) => {
+                    if (res.reason) log.domain('pipeline', 'verbose', 'no font handed to a menu: ' + res.reason);
+                    try {
+                        if (event.source && typeof event.source.postMessage === 'function') {
+                            event.source.postMessage({ type: MENU_FONT_MESSAGE + '-result', requestId: font.requestId, ...res }, '*');
+                        }
+                    } catch (e) {
+                        log.warn('could not reply to the menu frame with SillyTavern\'s font:', e);
+                    }
+                })
+                .catch((e) => {
+                    log.warn('SillyTavern font read for a menu failed:', e);
                 });
             return;
         }

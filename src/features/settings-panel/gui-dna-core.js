@@ -193,9 +193,12 @@ export function stack(parts = []) {
     return `<div class="mvuh-stack">${parts.join('')}</div>`;
 }
 
-/** Field: a column of builder markup (label, control, hint, detail); `isSpan` takes the grid's whole row. */
-export function field(parts = [], { isSpan = false } = {}) {
-    return `<div class="mvuh-field${isSpan ? ' mvuh-span' : ''}">${parts.join('')}</div>`;
+/**
+ * Field: a column of builder markup (label, control, hint, detail); `isSpan` takes the grid's whole row, and
+ * `isAdvanced` shows it only in the Advanced view (devdoc/gui-dna.md §5, Standard view).
+ */
+export function field(parts = [], { isSpan = false, isAdvanced = false } = {}) {
+    return `<div class="mvuh-field${isSpan ? ' mvuh-span' : ''}${isAdvanced ? ' is-advanced' : ''}">${parts.join('')}</div>`;
 }
 
 /** A field's label row: the label (for the control `forId`, else a plain caption) and its (?) when `hasHelp`. */

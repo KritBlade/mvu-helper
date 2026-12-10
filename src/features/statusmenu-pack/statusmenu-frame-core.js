@@ -50,9 +50,11 @@ export function parseMenuImageSources(setting) {
 // isolation, not XSS defence inside the author's own frame); `img-src` is `data:` (the image cache
 // stores data URLs), `blob:` (SillyTavern's own images, read through the page — its
 // Cross-Origin-Resource-Policy: same-origin drops a direct load from this frame whatever the CSP
-// says, so SillyTavern's origin is not listed) and the user's list; everything else 'none'. With no
-// host in `script-src`, `<script src>` and dynamic import() are refused from every origin — the same
-// rule the engine Worker runs under (logic-engine/engine-frame-core.js).
+// says, so SillyTavern's origin is not listed) and the user's list; `font-src` is `data:` and `blob:`,
+// which send no request (a menu may carry its own font in its document, and SillyTavern's font is handed
+// over by the page, menuFontFaceChoice); everything else 'none'. With no host in `script-src`,
+// `<script src>` and dynamic import() are refused from every origin — the same rule the engine Worker
+// runs under (logic-engine/engine-frame-core.js).
 export function buildMenuFrameCsp({ imageSources } = {}) {
     const { sources } = parseMenuImageSources(imageSources);
     return [
@@ -61,7 +63,7 @@ export function buildMenuFrameCsp({ imageSources } = {}) {
         "style-src 'unsafe-inline'",
         ['img-src', 'data:', 'blob:', ...sources].join(' '),
         "connect-src 'none'",
-        "font-src 'none'",
+        'font-src data: blob:',
         "frame-src 'none'",
         "object-src 'none'",
         "base-uri 'none'",
@@ -89,6 +91,7 @@ export const MENU_FRAME_OVERLAY_MESSAGE = 'mvu-helper:statusmenu-overlay';      
 export const MENU_FRAME_ERROR_MESSAGE = 'mvu-helper:statusmenu-error';              // frame → host: { message, source, line }
 export const MENU_LOREBOOK_CONTENT_MESSAGE = 'mvu-helper:statusmenu-lorebook-content';   // frame → page: { requestId, key } → '-result' { content }
 export const MENU_IMAGE_MESSAGE = 'mvu-helper:statusmenu-image';                        // frame → page: { requestId, url } → '-result' { blob } | { reason }
+export const MENU_FONT_MESSAGE = 'mvu-helper:statusmenu-font';                          // frame → page: { requestId } → '-result' { stack, family, faces } | { reason }
 export const MENU_LINK_MESSAGE = 'mvu-helper:statusmenu-link';                          // frame → page: { url } — opened in a new tab; no answer
 export const MENU_FRAME_BLOCKED_MESSAGE = 'mvu-helper:statusmenu-blocked';          // wrapper → host: { url }
 export const MENU_FRAME_RELOADED_MESSAGE = 'mvu-helper:statusmenu-reloaded';        // wrapper → host: {}
@@ -173,6 +176,103 @@ export function menuImageRequestProblem(url, stOrigin) {
     if (/^\/api(\/|$)/i.test(parsed.pathname)) return { ok: false, reason: 'an API path is not an image' };
     parsed.hash = '';
     return { ok: true, href: parsed.href };
+}
+
+// SillyTavern's FONT, handed to the menu. GUI-DNA's type inherits the host's `--mainFontFamily` (gui-dna.md
+// §3, Type), and the frame cannot load it: `font-src` names no host, and SillyTavern's
+// Cross-Origin-Resource-Policy drops a cross-origin load besides. So the frame asks the page, naming
+// NOTHING — the request carries no URL and no family. The page reads its own `--mainFontFamily`, picks
+// from its own stylesheets' @font-face rules the faces of the first family it can hand over
+// (menuFontFaceChoice), and answers with their bytes, which the prelude makes the frame's own faces. A
+// face is handed over only from SillyTavern's origin and font folder, and only when the response is
+// `font/*` (statusmenu-dispatcher.js checks that half), so a menu cannot steer the read to any other file.
+export function readMenuFontRequest(message) {
+    if (!message || typeof message !== 'object' || message.type !== MENU_FONT_MESSAGE) return { mine: false };
+    const requestId = typeof message.requestId === 'string' && message.requestId ? message.requestId : '';
+    if (!requestId) return { mine: true, ok: false, reason: 'no requestId' };
+    return { mine: true, ok: true, requestId };
+}
+
+// SillyTavern's font folder: its webfonts, served from `public/webfonts/`. Nothing outside it is handed over.
+export const MENU_FONT_FOLDER = '/webfonts/';
+// The weights GUI-DNA's type uses (gui-dna.md §3, Type): body 400, label 500, title and pill 600, card
+// title 700. One upright face for each; a weight between them takes the nearest, as the browser picks.
+export const MENU_FONT_WEIGHTS = Object.freeze([400, 500, 600, 700]);
+export const MENU_FONT_MAX_BYTES = 4 * 1024 * 1024;
+const MENU_FONT_STACK_MAX_CHARS = 500;
+
+// Where a font face may be read from: `{ ok, href }` for a file in SillyTavern's font folder,
+// `{ ok: false, reason }` otherwise. The URL is resolved first, so `/webfonts/../api/…` is `/api/…`.
+export function menuFontRequestProblem(url, stOrigin) {
+    let parsed;
+    try { parsed = new URL(String(url), String(stOrigin) + '/'); }
+    catch (e) { return { ok: false, reason: 'not a URL: ' + (e && e.message) }; }
+    if (parsed.origin !== String(stOrigin)) return { ok: false, reason: 'not a SillyTavern URL — only SillyTavern\'s own font is handed over' };
+    if (!parsed.pathname.startsWith(MENU_FONT_FOLDER)) return { ok: false, reason: 'outside SillyTavern\'s font folder ' + MENU_FONT_FOLDER };
+    parsed.hash = '';
+    return { ok: true, href: parsed.href };
+}
+
+// The family names of a `font-family` value, in order, unquoted. A generic family (`sans-serif`) is a
+// name no @font-face rule declares, so it matches nothing and needs no list of its own.
+export function fontFamiliesOf(stack) {
+    return String(stack == null ? '' : stack).split(',')
+        .map((part) => part.trim().replace(/^(['"])(.*)\1$/, '$2').trim())
+        .filter(Boolean);
+}
+
+// An @font-face `font-weight` as [lowest, highest]: a keyword, a number, or a variable font's range.
+// null for anything else, which no weight is read from.
+function fontWeightRange(value) {
+    const text = String(value == null ? '' : value).trim().toLowerCase();
+    if (!text || text === 'normal') return [400, 400];
+    if (text === 'bold') return [700, 700];
+    const numbers = text.split(/\s+/).map(Number);
+    if (numbers.length > 2 || numbers.some((number) => !Number.isFinite(number))) return null;
+    return [Math.min(...numbers), Math.max(...numbers)];
+}
+
+// The first `url()` of an @font-face `src`: the file the browser tries first. A `local()` names no file.
+function firstFontUrl(src) {
+    const match = String(src == null ? '' : src).match(/url\(\s*(['"]?)([^'")]+)\1\s*\)/i);
+    return match ? match[2].trim() : null;
+}
+
+// Which faces the page hands a menu: `{ stack, family, faces: [{ href, weight, style }], refused }`, or
+// `{ reason, refused }` when it has none to give. `rules` are the page's @font-face rules in document
+// order, each `{ family, weight, style, src, baseUrl }` (baseUrl: the stylesheet's address, which a
+// relative `url()` resolves against). The first family of `stack` with an upright face in SillyTavern's
+// font folder is the one handed over; for each of GUI-DNA's weights the face is the LAST rule declaring
+// it, the one the page's own text draws with. A variable font answering several weights is handed over
+// once. `refused` lists the rules of that family whose file lies outside the folder, for the log.
+export function menuFontFaceChoice({ stack, rules, stOrigin } = {}) {
+    const text = String(stack == null ? '' : stack).trim().slice(0, MENU_FONT_STACK_MAX_CHARS);
+    const declared = Array.isArray(rules) ? rules : [];
+    const refused = [];
+    for (const family of fontFamiliesOf(text)) {
+        const wanted = family.toLowerCase();
+        const usable = [];
+        for (const rule of declared) {
+            if (!rule || fontFamiliesOf(rule.family)[0]?.toLowerCase() !== wanted) continue;
+            const style = String(rule.style || 'normal').trim().toLowerCase();
+            const range = fontWeightRange(rule.weight);
+            const url = firstFontUrl(rule.src);
+            if (style !== 'normal' || !range || !url) continue;
+            let resolved;
+            try { resolved = new URL(url, String(rule.baseUrl || String(stOrigin) + '/')).href; }
+            catch (e) { refused.push(url + ' (not a URL: ' + (e && e.message) + ')'); continue; }
+            const where = menuFontRequestProblem(resolved, stOrigin);
+            if (!where.ok) { refused.push(resolved + ' (' + where.reason + ')'); continue; }
+            usable.push({ href: where.href, range, weight: String(rule.weight || 'normal').trim().toLowerCase() });
+        }
+        const faces = [];
+        for (const weight of MENU_FONT_WEIGHTS) {
+            const face = usable.filter((rule) => rule.range[0] <= weight && weight <= rule.range[1]).pop();
+            if (face && !faces.some((chosen) => chosen.href === face.href)) faces.push({ href: face.href, weight: face.weight, style: 'normal' });
+        }
+        if (faces.length) return { stack: text, family, faces, refused };
+    }
+    return { reason: text ? 'no family of "' + text + '" has a face in SillyTavern\'s font folder' : 'the page names no --mainFontFamily', refused };
 }
 
 // A web link a menu's player clicked. The frame may not open a tab (no allow-popups), and following
@@ -329,9 +429,11 @@ export function menuFrameLiftStep(isLifted, event) {
 //   _.get / _.set              rt_dataHelpers (own window first after B1)
 //   localStorage               rt_bindings / rt_modalUi image cache — an in-memory shadow (D3)
 //   MvuHelperFrame.lorebookContent(key)   rt_lorebook after B1 — the mediated read (D5)
-// and two things no name asks for: every <img> whose src resolves to SillyTavern's origin is read
-// through the page and shown from the returned bytes (readMenuImageRequest explains why), and a click on
-// an http(s) link is handed to the page, which opens it in a new tab (readMenuLinkRequest explains why).
+// and three things no name asks for: every <img> whose src resolves to SillyTavern's origin is read
+// through the page and shown from the returned bytes (readMenuImageRequest explains why), SillyTavern's
+// font is asked of the page once and installed as the frame's own (readMenuFontRequest explains why), and
+// a click on an http(s) link is handed to the page, which opens it in a new tab (readMenuLinkRequest
+// explains why).
 function menuFramePreludeSource(types) {
     return `(function () {
     'use strict';
@@ -419,9 +521,43 @@ function menuFramePreludeSource(types) {
             var answer = pending[data.requestId];
             delete pending[data.requestId];
             answer(data.blob instanceof Blob ? data.blob : null, data.reason);
+            return;
+        }
+        if (data.type === TYPES.font + '-result' && data.requestId && pending[data.requestId]) {
+            var take = pending[data.requestId];
+            delete pending[data.requestId];
+            take(data);
         }
     });
     post({ type: TYPES.ready });
+
+    // ── SillyTavern's font, through the page ──
+    // The menu draws in SillyTavern's font, as mvu-helper's panel does. The frame cannot load it, so it
+    // asks the page, naming nothing; the page answers with its --mainFontFamily and the bytes of that
+    // family's faces, which become this document's own faces. Once they are in, --mainFontFamily is set on
+    // the root, so a menu written \`font-family: var(--mainFontFamily, …)\` draws in it. Until then, and when
+    // the page has no face to give (it logs why), the menu draws in its own fallbacks.
+    function installFont(answer) {
+        if (!answer || typeof answer.family !== 'string' || !Array.isArray(answer.faces)) return;
+        var faces = answer.faces.filter(function (face) { return face && face.blob instanceof Blob; });
+        Promise.all(faces.map(function (face) {
+            return face.blob.arrayBuffer().then(function (bytes) {
+                var fontFace = new window.FontFace(answer.family, bytes, { weight: String(face.weight), style: String(face.style || 'normal') });
+                document.fonts.add(fontFace);
+                return fontFace.loaded;
+            });
+        })).then(function () {
+            if (typeof answer.stack === 'string' && document.documentElement) document.documentElement.style.setProperty('--mainFontFamily', answer.stack);
+        }).catch(function (e) {
+            report('SillyTavern\\'s font could not be installed: ' + (e && e.message || e), 'font');
+        });
+    }
+    if (typeof window.FontFace === 'function' && document.fonts && typeof document.fonts.add === 'function') {
+        var fontRequestId = 'font' + (++seq) + '-' + Date.now();
+        pending[fontRequestId] = installFont;
+        post({ type: TYPES.font, requestId: fontRequestId });
+        setTimeout(function () { if (pending[fontRequestId]) delete pending[fontRequestId]; }, 15000);
+    }
 
     // ── SillyTavern-hosted images, through the page ──
     // SillyTavern answers every file with Cross-Origin-Resource-Policy: same-origin and this frame is
@@ -556,7 +692,7 @@ export function menuFramePrelude({ mid, mvuData } = {}) {
     return menuFramePreludeSource({
         state: MENU_STATE_MESSAGE, ready: MENU_FRAME_READY_MESSAGE, height: MENU_FRAME_HEIGHT_MESSAGE, overlay: MENU_FRAME_OVERLAY_MESSAGE,
         error: MENU_FRAME_ERROR_MESSAGE, lorebook: MENU_LOREBOOK_CONTENT_MESSAGE, image: MENU_IMAGE_MESSAGE,
-        link: MENU_LINK_MESSAGE,
+        font: MENU_FONT_MESSAGE, link: MENU_LINK_MESSAGE,
     })
         .replace('__MID__', String(id))
         .replace('__MVU__', jsonForScript(data));
