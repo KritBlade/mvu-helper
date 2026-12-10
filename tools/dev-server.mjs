@@ -1,6 +1,11 @@
+#!/usr/bin/env node
 // tools/dev-server.mjs — `npm run dev`: the node half of the artifact dev loop (workflow plan W3).
 //
 //   npm run dev -- <workspace-path> [--port 6620]
+//   npx -y github:KritBlade/mvu-helper <workspace-path> [--port 6620]
+//
+// The second form is how a game project runs it (the template's `npm run dev`): npx fetches the public repo and runs
+// package.json's one bin, this file, which is why its first line is the node shebang.
 //
 // Watches an artifact WORKSPACE (workflow plan §2.1: a pack.json at the path means one artifact,
 // otherwise every immediate subdirectory holding one) and judges every artifact through

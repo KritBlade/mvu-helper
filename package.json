@@ -1,9 +1,12 @@
 {
     "name": "mvu-helper-tests",
     "version": "0.2.0",
-    "description": "Unit tests for the MVU Helper SillyTavern extension (Extra LLM Calls pure core).",
+    "description": "MVU Helper's tests and developer tools. Its one bin is the dev server a game project runs through npx.",
     "type": "module",
     "private": true,
+    "bin": {
+        "mvu-helper-dev-server": "tools/dev-server.mjs"
+    },
     "scripts": {
         "lint": "eslint .",
         "test": "eslint . && knip && knip --production && npm run check:duplicates && node tools/check-named-exports.mjs && node tools/check-derived-paths.mjs && node tools/check-error-handling.mjs && node tools/check-mvu-writes.mjs && node tools/test-artifact-assembler.mjs && vitest run",
