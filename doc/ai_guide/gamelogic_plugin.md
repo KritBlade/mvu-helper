@@ -39,7 +39,7 @@ workspace/plugin-<id>/
 └── panel/panel.json              # optional side panel slot, the only file allowed in panel/
 ```
 
-- Only `pack.json` may sit at the folder root. Allowed directories for a plugin: `engine/`, `entries/`, `schema/`, `panel/`. `README.txt` / `README.md` and dot files are ignored.
+- Only `pack.json` may sit at the folder root. Allowed directories for a plugin: `engine/`, `entries/`, `schema/`, `panel/`. Ignored anywhere: `README.txt` / `README.md`, dot files, and everything inside a folder whose name starts with `_` (`_drafts/`). A FILE whose name starts with `_` is still read.
 - Every `.txt` in `entries/` needs its `.json` and the reverse. Subfolders are fine.
 - A sidecar must not carry `content`, `uid` or `display_index`, and never a boolean `constant` / `selective` / `vectorized`. Write `"type": "constant"` or `"type": "selective"`.
 - Engine files are concatenated in `engineOrder` into ONE script. A top-level name in one file is visible in later files, the same top-level name in 2 files breaks the whole engine. A file missing from `engineOrder`, or a name in it with no file, is an error.

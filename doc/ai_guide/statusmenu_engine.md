@@ -8,7 +8,7 @@ Human-facing pages: [What is Status Menu Engine](../statusmenu_engine/README.md)
 
 1. **Never hand-edit the 3 generated files:** `layout/layout.json`, `engine/layoutFormatters.cjs`, `regex/StatusMenu.json`. MVU Status Menu Builder rewrites all 3 on every Refresh export. A lasting layout or formula change goes through the builder.
 2. **Only `pack.json`, `engine/statusMenuLogic.cjs`, `regex/regex-order.json` and regexes you add yourself (School: `regex/_GameStartMenu__.json`) are hand-written.**
-3. **Only `pack.json` and section folders (`engine/`, `layout/`, `regex/`, and `entries/` when the menu ships lorebook entries) may sit in `workspace/statusmenu/`.** Any other file at the artifact root, or an unknown folder, refuses the whole pack (`README.md`, `README.txt` and dot-files are ignored). Keep the builder project file outside `workspace/` (this guide uses `design/` at the clone root).
+3. **Only `pack.json` and section folders (`engine/`, `layout/`, `regex/`, and `entries/` when the menu ships lorebook entries) may sit in `workspace/statusmenu/`.** Any other file at the artifact root, or an unknown folder, refuses the whole pack. Ignored anywhere: `README.md`, `README.txt`, dot-files, and everything inside a folder whose name starts with `_` (the template keeps School's project file in `_template/`). This guide keeps the game's own builder project file in `design/` at the clone root.
 4. **`pack.json` `id` must equal the builder's Id field.** The id is baked into `layout.json` twice: every CSS rule as `[data-pack="<id>"]`, every static locale key as `pack.<id>.`. A mismatch is refused by the dev loop (and would render unstyled, with labels reading `undefined`). The builder does not remember the Id between sessions, so type it before every export.
 5. **A Refresh export never carries `pack.json` or `statusMenuLogic.cjs`.** It carries the layout, `layoutFormatters.cjs` and the shell. Bootstrap carries everything, so it only goes into an EMPTY `statusmenu/` and never over the template's.
 6. **Actions never write.** An action returns a list of `{ op: 'set' | 'delete', path, value }`. MVU Helper applies it through MVU, and the card's Zod schema judges every change.
@@ -47,7 +47,8 @@ A hand-written regex page (School's start screen) must keep the shape the lift n
     ├── layout/layout.json
     ├── engine/layoutFormatters.cjs
     ├── engine/statusMenuLogic.cjs
-    └── regex/StatusMenu.json, _GameStartMenu__.json, regex-order.json
+    ├── regex/StatusMenu.json, _GameStartMenu__.json, regex-order.json
+    └── _template/sample-layout-schoolv4.json   School's project file. Never read: its folder starts with _
 ```
 
 | File | Written by | Hand edit |
@@ -61,7 +62,7 @@ A hand-written regex page (School's start screen) must keep the shape the lift n
 | `regex/regex-order.json` | you. The dev loop also rewrites it when regexes are dragged into a new order in SillyTavern | yes |
 | builder project file | builder Export config | yes, as JSON, then Import config |
 
-The template ships the project file as `workspace/statusmenu/sample-layout-schoolv4.json`, a byte copy of School's. At that spot the dev server refuses the whole pack. Move it out first (Step 0).
+The template ships School's project file as `workspace/statusmenu/_template/sample-layout-schoolv4.json`, a byte copy of School's. Its folder starts with `_`, so the dev server never reads it. Step 2 starts from it and saves the game's own as `design/layout-<game>.json`.
 
 ## pack.json
 
@@ -144,13 +145,13 @@ Do the steps in order. Each ends with its check.
 
 **Step 0: preflight.**
 - The user runs `npm run dev`, the Artifact dev loop is on, the game's chat is open, and the pill reads Connected (or Updates only).
-- Move `workspace/statusmenu/sample-layout-schoolv4.json` to `design/layout-schoolv4.json`. Check: `curl -s http://127.0.0.1:6620/workspace` shows `statusmenu` with an empty `errors` list (snippet in Verify).
+- Check: `curl -s http://127.0.0.1:6620/workspace` shows `statusmenu` with an empty `errors` list (snippet in Verify).
 - Read the new game's real shape: the Zod schema in `workspace/gamelogic/schema/`, and the live state through the Chrome MCP `evaluate_script` on the SillyTavern page: `JSON.stringify(Mvu.getMvuData({ type: 'message', message_id: 'latest' }).stat_data, null, 2)`. Save it as `design/stat_data-sample.json`.
 - Expect School's menu on a non-School card to draw with empty or raw cells. Mismatch never breaks a card, it logs one warning per unresolved path.
 
 **Step 1: identity.** Pick the id once (`my-game`). In `pack.json` set `id`, `name`, `description`, `version` (`"1.0"`), `targetsPackId`. The dev loop refuses the pack until Step 2's Refresh lands with the same Id. Under Not here, a new id is not installed on the card: Install to this card on its library row once. Check: `(await MvuHelper.packInfo()).types.statusmenu.installed` on the page names the new id.
 
-**Step 2: layout (builder).** Load `design/layout-schoolv4.json`. Data Configuration: paste `design/stat_data-sample.json` into Raw JSON. Schema Output: tick the paths the menu shows, and tick Collection on every map of items (School's `Classmate`, `Mainchar.Inventory`). Builder: delete School-only tabs and cells, remap every `mappedKey` to the new paths, rewrite formulas that read School fields. A cell inside a block mapped to a collection uses `<Collection>.<Field>` without the item key (`Classmate.Name`). Replace School's image URLs (Profile link, school map). Global CSS: restyle as needed. Then steps 3 to 6 of the layout workflow, saving as `design/layout-<game>.json`. Check: `errors` empty, no `exports formatter "x" but no cell in the layout names it` warning, the menu redraws, the frame's text matches `stat_data` (Verify).
+**Step 2: layout (builder).** Load `workspace/statusmenu/_template/sample-layout-schoolv4.json`. Data Configuration: paste `design/stat_data-sample.json` into Raw JSON. Schema Output: tick the paths the menu shows, and tick Collection on every map of items (School's `Classmate`, `Mainchar.Inventory`). Builder: delete School-only tabs and cells, remap every `mappedKey` to the new paths, rewrite formulas that read School fields. A cell inside a block mapped to a collection uses `<Collection>.<Field>` without the item key (`Classmate.Name`). Replace School's image URLs (Profile link, school map). Global CSS: restyle as needed. Then steps 3 to 6 of the layout workflow, saving as `design/layout-<game>.json`. Check: `errors` empty, no `exports formatter "x" but no cell in the layout names it` warning, the menu redraws, the frame's text matches `stat_data` (Verify).
 
 **Step 3: game tables in `statusMenuLogic.cjs`.** These are School's vocabulary:
 - `LIST_FIELD_TYPES`: one row per editable list, keyed by path with the cast key wildcarded (`Classmate.*.Belongings`), naming non-string fields (`Qty: 'number'`). A list without a row cannot be edited from the menu (refused by name).
@@ -203,7 +204,7 @@ Useful expressions: `document.title` (`StatusMenu`, or `Character Creation` for 
 
 | Symptom (where) | Cause | Fix |
 | --- | --- | --- |
-| `unexpected file at the artifact folder root: "sample-layout-schoolv4.json"` (dev server) | builder project file inside the artifact folder | move it to `design/` |
+| `unexpected file at the artifact folder root: "<file>"` or `unknown directory "<name>/"` (dev server) | something that does not ship (the builder project file, notes) at the artifact folder root | move it to `design/`, or into a folder whose name starts with `_` |
 | `layout/layout.json scopes its CSS to pack "X" but pack.json declares "Y"` (and the same for static locale) | builder Id differs from `pack.json` id | type Id = `pack.json` id, Refresh again |
 | `rule 6: layout carries "customLogic"` | the project file (also downloads as `layout.json`) was dropped into `layout/` | extract `layout/layout.json` from a Refresh zip, keep the project file in `design/` |
 | `the layout names formatter "x" ... but the engine beside it does not export it` | `layout.json` and `layoutFormatters.cjs` from different exports, or the `...LAYOUT_FORMATTERS` spread removed | extract all 3 files from one Refresh, keep `formatters: { ...LAYOUT_FORMATTERS, ...HAND_FORMATTERS }` |
@@ -227,7 +228,7 @@ Useful expressions: `document.title` (`StatusMenu`, or `Character Creation` for 
 
 ## Done checklist
 
-- [ ] `workspace/statusmenu/` holds only `pack.json`, `engine/`, `layout/`, `regex/`. The project file is in `design/` and matches the last export.
+- [ ] `workspace/statusmenu/` holds only `pack.json`, `engine/`, `layout/`, `regex/`, and folders whose name starts with `_`. The game's project file is in `design/` and matches the last export.
 - [ ] `pack.json` id equals the builder Id. `version` is 2 or 3 whole numbers. `targetsPackId` names the GameLogic Pack.
 - [ ] `layout.json`, `layoutFormatters.cjs` and `StatusMenu.json` came from one Refresh export, unedited.
 - [ ] Dev server: `statusmenu` has no errors and no warnings. Pill: Connected.

@@ -31,7 +31,7 @@ You are an AI coding assistant in a clone of the `mvu-helper-template` workspace
 | `tools/` | the checks `npm test` runs. `tools/entry_routes.cjs` holds `GROUP_TAGS` |
 | `workspace/plugin-*`, `statusmenu/`, `evenpack-test-series/` | samples of the other pack types. Leave them alone |
 
-Only `pack.json` and the folders `engine/`, `entries/`, `schema/`, `regex/`, `panel/` may sit in `gamelogic/`. Dot files and `README.txt` / `README.md` are ignored anywhere.
+Only `pack.json` and the folders `engine/`, `entries/`, `schema/`, `regex/`, `panel/` may sit in `gamelogic/`. Ignored anywhere: dot files, `README.txt` / `README.md`, and everything inside a folder whose name starts with `_` (`_drafts/`, `entries/_old/`). A FILE whose name starts with `_` is still read.
 
 ## 3. The 3 starting inputs
 

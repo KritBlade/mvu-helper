@@ -39,8 +39,8 @@ gamelogic/
 
 The folder rules:
 
-- Only `pack.json` sits at the root, and only these folders. `layout/` and `events/` belong to other pack types and are refused here.
-- Any path with a part starting with `.`, and any `README.txt` or `README.md`, is ignored. So you can keep notes right in the folder.
+- Only `pack.json` sits at the root, and only these folders, besides the ignored ones in the next point. `layout/` and `events/` belong to other pack types and are refused here.
+- Any path with a part starting with `.`, anything inside a folder whose name starts with `_`, and any `README.txt` or `README.md`, is ignored. So you can keep notes right in the folder, and drafts in a folder like `_drafts/` or `entries/_old/`. Only a folder counts: a file whose name starts with `_` is read like any other.
 - `engineOrder` in `pack.json` must name every file in `engine/`, and every name must exist. The files are joined in that order, with nothing in between. A file that doesn't end with a newline is warned, because its last line would merge with the next file's first line.
 - `schema/` holds exactly one file, any name. `panel/` holds only `panel.json`.
 
