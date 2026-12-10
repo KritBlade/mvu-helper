@@ -1,0 +1,13 @@
+{
+  "format": "1.0",
+  "packType": "statusmenu",
+  "id": "test-status-menu-v2-5",
+  "name": "test-status-menu-v2.5",
+  "description": "test-status-menu-v2.5",
+  "version": "0.1.0",
+  "builtWith": "MvuStatMenuBuilder 2.5.0",
+  "engineOrder": [
+    "layoutFormatters.cjs",
+    "statusMenuLogic.cjs"
+  ]
+}
